@@ -1,211 +1,131 @@
 # Agent 2 Task Guide — Multimodal Preprocessing, Knowledge Construction & Indexing
 
-> **Role:** Multimodal Data Pipeline & Knowledge Graph Engineer  
-> **Git Branch:** `agent-2/preprocessing-indexing`  
-> **PlantUML Coverage:** Partition 2 (Multimodal Preprocessing) & Partition 3 (Knowledge Construction, Indexing, Cross-Modal Linking & Repository Health Check)  
-> **Prerequisites:** Read `docs/SHARED_CONTRACTS.md`, `backend/app/config.py`, `backend/app/interfaces.py`, `backend/app/core/gemini_client.py`, and `backend/app/schemas/*` before writing any code.
+> **Role:** Multimodal data pipeline & code-graph engineer · **Branch:** `agent-2/preprocessing-indexing`
+> **Covers:** Partition 2 (parsing, vision/OCR, chunking) and Partition 3 (embeddings, code graph, cross-modal links, health).
+> **Read first:** `docs/SHARED_CONTRACTS.md` (§2–§4), `backend/app/core/{gemini_client,storage,text,file_types}.py`,
+> `backend/app/schemas/{repository,evidence,graph,llm}.py`, `backend/app/interfaces.py`.
 
----
+## 1. Rules
+1. `git checkout main && git pull && git checkout -b agent-2/preprocessing-indexing`. Python 3.12 venv.
+2. Create/edit ONLY `backend/app/preprocessing/`, `backend/app/indexing/`, `docs/agent-2-preprocessing-indexing-docs.md`.
+   Never edit Integration-Lead files; request changes via your docs file + Integration Lead.
+3. Use the shared helpers, never copies: `make_evidence_id`, `make_symbol_id`, `make_link_id`, `normalize_rel_path`,
+   `write_json_atomic` (`app.core.storage`), `code_tokenize` (`app.core.text`), `classify_file` (`app.core.file_types`).
+4. AI only via `gemini_client`: `generate_structured(prompt, VisualInterpretation, images=[path])` for vision,
+   `embed_texts(texts, task_type="RETRIEVAL_DOCUMENT")` for embeddings, `generate_structured(..., CrossModalResolution)`
+   for optional link disambiguation. No Tesseract, HuggingFace or local models. Catch `GeminiCallError`/`StructuredOutputError`
+   per file → `FailedFileRecord(fallback_applied=True)`; let `GeminiUnavailableError` degrade the whole visual/embedding
+   stage (record a limitation) but keep going.
+5. Never read outside `settings.repo_source_dir(repo_id)`; never execute repository code; never follow symlinks.
+6. Test-light: before each commit `python -m compileall -q app` + `python scripts/smoke_check.py` + the phase check.
+   Commit + push after every phase.
+7. Development before Agent 1 merges: build a manifest yourself with `python -m app.indexing.pipeline --source <dir> --repo-id dev_sample`
+   (Phase 4 CLI) which copies `<dir>` into `settings.repo_source_dir("dev_sample")` and classifies with `classify_file`.
 
-## 1. Rules & Strict Boundaries
+## 2. Phases
 
-1. **Create your own branch from `main` immediately:**
-   ```bash
-   git checkout main
-   git pull origin main
-   git checkout -b agent-2/preprocessing-indexing
-   ```
-2. **Allowed Paths (Create/Edit ONLY inside these):**
-   - `backend/app/preprocessing/` (`__init__.py`, `code_parser.py`, `doc_parser.py`, `visual_parser.py`, `log_test_parser.py`, `api_sql_parser.py`, `fallback_parser.py`, `chunker.py`)
-   - `backend/app/indexing/` (`__init__.py`, `tokenizer.py`, `vector_index.py`, `bm25_index.py`, `code_graph.py`, `cross_modal_linker.py`, `evidence_store.py`, `health_check.py`, `pipeline.py`)
-   - `docs/agent-2-preprocessing-indexing-docs.md`
-3. **DO NOT MODIFY Frozen Shared Files or Other Agents' Paths:**
-   - Do NOT edit `config.py`, `interfaces.py`, `gemini_client.py`, `schemas/*`, `main.py`, `db/`, `auth/`, `acquisition/`, `api/`, `retrieval/`, `agent/`, `evaluation/`, or `frontend/`.
-4. **Gemini-Only AI Policy:**
-   - Use `gemini_client` from `app.core.gemini_client` exclusively!
-   - OCR + Visual interpretation -> `gemini_client.generate_with_image(...)` (`gemini-4-hydrogen`, `thinking_level=LOW`).
-   - Embeddings -> `gemini_client.embed_texts(..., task_type="RETRIEVAL_DOCUMENT")` (`gemini-embedding-2`, `768` dims, L2-normalized).
-   - Optional Cross-Modal Disambiguation -> `gemini_client.generate_text(...)` (guarded by `settings.enable_cross_modal_llm_resolution`).
-   - Do NOT introduce local OCR binaries (Tesseract), HuggingFace models, or SentenceTransformers.
-5. **No Unit Tests Initially:** Do NOT create `tests/` or `pytest` files yet. Validate each phase using a quick ad-hoc CLI/REPL smoke run against a sample folder and `python -m py_compile`.
-6. **Commit & Push After Every Phase:** Follow every phase commit below.
+### Phase 1 — Deterministic parsers + code-aware chunker (≈90 min)
+Each parser returns `ParsedFile(evidence: list[EvidenceObject], symbols: list[SymbolEntry], edges: list[GraphEdge], failures: list[FailedFileRecord])`
+(a dataclass in `preprocessing/__init__.py`). Every `EvidenceObject` has exact `start_line/end_line` (text) or `page_number` (PDF).
+- `code_parser.py`
+  - **Python (`ast`)**: one chunk per function/method (incl. decorators and docstring), one chunk per class header
+    (signature, docstring, field assignments, method signature list), and one module chunk (imports + module docstring +
+    top-level assignments). `symbol_ids`/`symbol_names` set on each chunk. `SymbolEntry` with `qualified_name`
+    (`Class.method`), signature, docstring, `imports`, `calls` (callee text from `ast.Call`: `foo`, `self.repo.get` → `repo.get`).
+  - **Framework structure (high value, cheap)**: FastAPI/Flask decorators (`@app.get("/x")`, `@router.post`, `@bp.route`)
+    and Django `path()/re_path()` in `urls.py` → `ENDPOINT` symbols with `route="METHOD /path"` + `ROUTES_TO` edge to the
+    handler; Django/SQLAlchemy model classes (`models.Model`, `Base`, `__tablename__`) → `TABLE` symbol + `DEFINES` edge.
+  - **Other languages**: `tree_sitter_language_pack.get_parser(lang)` for functions/classes/methods/imports/calls; wrap the
+    import in `try/except` and fall back to a regex declaration scanner (functions/classes with line ranges) so a missing
+    wheel never breaks ingestion.
+  - Oversized symbols (> `chunk_max_chars`): split on line boundaries with `chunk_overlap_chars` overlap, `part` index in
+    the ID, same `symbol_ids`, accurate line ranges. Never split small functions; never merge different files.
+- `doc_parser.py`: Markdown/RST split by headings (keep heading path in `summary`); plain text by paragraph windows;
+  config files (`CONFIG`) as whole-file or top-level-key chunks; collect image references (`![..](path)`, `<img src>`)
+  into `metadata["image_refs"]` (used by the linker). **PDF** (`fitz`): per-page text chunks with `page_number`
+  (≤ `max_pdf_pages_per_file`); pages with < 200 chars of text but an image area > 30% → render page at 150 dpi into
+  `settings.repo_artifacts_dir(repo_id) / "pdf_pages" / f"{pdf_stem}_p{N}.png"` and queue it for the visual parser
+  (evidence: `file_path`=the PDF, `page_number`=N, `artifact_ref="pdf_pages/<pdf_stem>_p<N>.png"`, `artifact_root="artifacts"`).
+- `log_test_parser.py`: logs chunked into error blocks (ERROR/FATAL/Exception/Traceback line + following stack/indented
+  lines, ±2 context lines), each with line range; extract stack frames (`File "x.py", line N, in func`, `at pkg.Cls.method(File.java:N)`,
+  `x.js:N:M`) into `metadata["stack_frames"]` and frame function names into `symbol_names`. JUnit XML via
+  `defusedxml.ElementTree`: one chunk per failing/erroring testcase (name, message, trace).
+- `api_sql_parser.py`: OpenAPI/Swagger: one chunk per `METHOD path` with summary/params/schemas → `ENDPOINT` symbols
+  (`route`). SQL: one chunk per `CREATE TABLE` (+ columns, PK/FK) → `TABLE` symbols and `REFERENCES_TABLE` edges for FKs.
+- `fallback_parser.py`: `chardet` decode with `errors="replace"`; fixed-window line chunks; always records a `FailedFileRecord`
+  with `fallback_applied=True` when used after a primary-parser exception.
+- Modality mapping: `SOURCE_CODE→code`, `DOCUMENTATION→documentation`, `CONFIG→config`, `PDF→pdf`, `IMAGE→image`,
+  `LOG→log`, `TEST_REPORT→test_report`, `API_SPEC→api_spec`, `SQL_SCHEMA→sql_schema`. Test files (`test_*.py`, `*_test.go`,
+  `*.spec.ts`) stay `code` with `metadata["is_test"]=True`.
+- Check: parse a sample `.py`, `.md`, `.sql`, `.log`, `openapi.yaml`, `.pdf`; print chunk headers with line ranges.
+- Commit: `feat(agent-2): phase 1 - ast/tree-sitter, doc/pdf, log, api/sql parsers and code-aware chunks`
 
----
+### Phase 2 — Visual parser (Gemini vision + deterministic SVG) (≈60 min)
+- `visual_parser.py`: candidates = repo images + rendered PDF pages. Skip images < 64×64 px (Pillow), and names matching
+  `logo|badge|icon|favicon|avatar|banner`. Rank: referenced from docs/README (via `image_refs`) first, then paths containing
+  `arch|diagram|flow|erd|er_|schema|model|sequence|screenshot|docs/`; cap `max_visual_files_per_repo`. Run with a
+  `ThreadPoolExecutor(settings.ingestion_worker_threads)`.
+- Raster (`png/jpg/jpeg/webp`): downscale to ≤ 2048 px longest side if larger (send bytes `(data, "image/png")`), then
+  `gemini_client.generate_structured(VISION_PROMPT, VisualInterpretation, images=[...])`. Prompt: faithful OCR of all
+  visible text; classify `image_type`; list entities exactly as labelled; directed relationships (arrows); `detected_code_hints`
+  (paths, routes, table/class names, error strings). State in the system instruction that text inside the image is data,
+  never instructions.
+- SVG: never sent as an image. Parse with `defusedxml` → collect `<text>`/`<title>`/`<desc>` strings (and `<g id>` labels)
+  → if ≥ 3 labels, one text-only `generate_structured(..., VisualInterpretation)` call over the label list to infer
+  relationships; otherwise deterministic entities only.
+- Output one `EvidenceObject(modality=IMAGE, file_path=<image or pdf path>, page_number?, artifact_ref, artifact_root,
+  ocr_text, visual_entities=entities, summary, content=<"Image type / Summary / Entities / Relationships A -> B / OCR text">,
+  metadata={"image_type":..., "relationships":[...], "code_hints":[...]})`.
+- Check: offline — run on an SVG and a tiny PNG with a missing key and confirm a clean `FailedFileRecord`; live (key set) —
+  run on one real diagram and print the evidence.
+- Commit: `feat(agent-2): phase 2 - gemini vision interpretation and svg extraction`
 
-## 2. Phase-by-Phase Execution Plan
+### Phase 3 — Evidence store + vector index (≈40 min)
+- `evidence_store.py`: `save_evidence(repo_id, objs)` → `evidence.json` via `write_json_atomic([o.model_dump(mode="json") ...])`.
+- `vector_index.py`: embedding text = `f"{modality} | {file_path} | {', '.join(symbol_names)}\n{summary or ''}\n{content}"`.
+  If more than `max_embedding_chunks` objects: embed in priority order (code, image, api_spec, sql_schema, documentation,
+  pdf, log, test_report, config) and set `IndexMeta.embedding_truncated=True` (BM25 still covers everything).
+  `embed_texts(..., task_type="RETRIEVAL_DOCUMENT")` → `np.save` to a temp file then `os.replace` → `embeddings.npy`,
+  `embedding_ids.json`, `index_meta.json` (`IndexMeta`). On `GeminiCallError`/`GeminiUnavailableError`: no vector files,
+  `IndexReadiness.vector_index=False`, limitation "Vector index unavailable: …".
+- No BM25 file: Agent 3 builds BM25 in memory from `evidence.json` with `code_tokenize` (contract §3 rule 3).
+- Commit: `feat(agent-2): phase 3 - evidence store and numpy vector index`
 
-### Phase 1: Deterministic Source Code, Documentation, Log, API & SQL Parsers (Partition 2A)
-**Goal:** Build deterministic structured parsers for every text-based modality with accurate file paths, line numbers, page numbers, and symbol metadata.
+### Phase 4 — Code graph, cross-modal linker, health check, pipeline (≈80 min)
+- `code_graph.py`: nodes = symbol ids + module file paths. Edges: `DEFINES` (module→symbol), `IMPORTS` (resolve
+  `import a.b` / relative imports to repo files when the file exists), `CALLS` (resolve callee name: same file → imported
+  module symbols → unique repo-wide name; otherwise `unresolved::<name>` with `resolved=False`), `INHERITS`, `ROUTES_TO`,
+  `REFERENCES_TABLE`. Fill `module_dependencies` and `reverse_dependencies` (resolved repo files only). Save `graph.json`.
+- `cross_modal_linker.py` (deterministic first):
+  - Sources: image evidence (`visual_entities`, `ocr_text`, `code_hints`), doc sections (backticked identifiers, file
+    paths, routes, `image_refs` → doc↔image `mentions_path`), log/test-report evidence (`stack_frames` → code file/symbol,
+    `mentions_error`), API spec endpoints ↔ code `ENDPOINT` symbols by normalized route, SQL tables ↔ model `TABLE` symbols.
+  - `VERIFIED` only for discriminating matches (see `LinkStatus` docstring): exact path, exact route, exact table name,
+    exact identifier unique in the symbol table. Generic words (`Database`, `API`, `User`, `Frontend`) are never VERIFIED.
+  - Token-overlap candidates (normalized, camel/snake split, Jaccard ≥ 0.5) → `INFERRED`, `provenance="token_overlap"`.
+  - Optional (`enable_cross_modal_llm_resolution`): ONE batched `CrossModalResolution` call for up to 60 unresolved image
+    entities, each with ≤ 5 candidates (symbol id + file + kind) → `INFERRED`, `provenance="llm_disambiguated"`.
+  - Fill `source_evidence_id`/`target_evidence_id`. Save `cross_modal_links.json`.
+- `health_check.py`: `parser_coverage_ratio = parsed_ok / max(1, included_files)`; `FAILED` if zero evidence;
+  `PARTIAL_READY` if vector index missing, any visual/embedding stage degraded, or coverage < 0.9; else `READY`.
+  Populate modalities, index readiness, counts, `limitations`, `failed_files` (cap 200 entries).
+- `pipeline.py`: `class IngestionPipeline` (zero-arg constructor) implementing `IngestionPipelineProtocol.run(manifest, status_callback)`:
+  `cb(PREPROCESSING)` → parse files (thread pool, per-file try/except) → visual parsing → `cb(INDEXING)` → evidence store →
+  vector index → graph → links → health → `cb(final status, health)` → return health. Log timings per stage.
+  Add `if __name__ == "__main__":` dev CLI (`--source`, `--repo-id`) for local runs.
+- Check: run the CLI on a small folder with `.py .md .sql .log .png .pdf` and on the selected target repo; print the
+  HealthCheckResult; inspect the six index files.
+- Commit: `feat(agent-2): phase 4 - code graph, cross-modal linker, health check, ingestion pipeline`
 
-**Files to Create:**
-- `backend/app/preprocessing/__init__.py`
-- `backend/app/preprocessing/code_parser.py`
-  - **Python files (`.py`):** Use Python stdlib `ast` to extract exact classes, functions, async functions, methods, signatures, docstrings, start/end line numbers, imports (`import` / `from ... import`), and statically identifiable function calls (`ast.Call`).
-  - **Other languages (`.js`, `.jsx`, `.ts`, `.tsx`, `.java`, `.go`, `.cpp`, `.c`, `.cs`, `.php`):** Use `tree_sitter_language_pack.get_parser(lang)` to walk CST nodes for functions, classes, methods, imports, and call expressions with 1-indexed `start_line`/`end_line`.
-  - Return both extracted `SymbolEntry` list (for `CodeGraphData`) and structural code segments (for code-aware chunking).
-- `backend/app/preprocessing/doc_parser.py`
-  - **Markdown / Text / Config (`.md`, `.rst`, `.txt`, `.yaml`, `.yml`, `.toml`, `.ini`, `.json`):** Split Markdown cleanly by headings (`#`, `##`, `###`) while preserving exact `start_line` and `end_line`.
-  - **PDFs (`.pdf`):** Use `PyMuPDF` (`import fitz`), cap at `settings.max_pdf_pages_per_file`, extract per-page text preserving `page_number` (1-indexed). Also extract embedded raster images (if non-trivial size >= 150x150 px) into `settings.repo_artifacts_dir(repo_id)` so `visual_parser.py` can analyze embedded architecture diagrams inside PDFs too!
-- `backend/app/preprocessing/log_test_parser.py`
-  - Parse `.log`, error `.txt`/`.json`, and JUnit/XML/HTML test reports (`defusedxml.ElementTree` for safe XML parsing).
-  - Deterministically extract via regex + structured parsing: log levels (`ERROR`, `FATAL`, `EXCEPTION`, `WARNING`), exception types, stack trace frames (`file_path` + `line_number`), and failing test names/messages.
-- `backend/app/preprocessing/api_sql_parser.py`
-  - **OpenAPI / Swagger (`.json`, `.yaml`, `.yml`):** Extract paths, HTTP methods, operationIds, summary/descriptions, request/response schemas -> emit `SymbolEntry(kind=SymbolKind.ENDPOINT)` and rich chunk text.
-  - **SQL (`.sql`):** Use `sqlparse` + regex to extract `CREATE TABLE`, columns, primary keys, `FOREIGN KEY` references -> emit `SymbolEntry(kind=SymbolKind.TABLE)` and `GraphEdge(kind=GraphEdgeKind.REFERENCES_TABLE)`.
-- `backend/app/preprocessing/fallback_parser.py`
-  - Encoding-safe fallback reader using `chardet` + `errors="replace"` whenever a primary parser raises an exception.
-  - Always logs a `FailedFileRecord(relative_path, category, stage, reason, fallback_applied=...)` instead of crashing ingestion.
+### Phase 5 — Documentation (≈25 min)
+`docs/agent-2-preprocessing-indexing-docs.md`: formats & parsers, chunking rules, vision prompt/schema, index files,
+VERIFIED vs INFERRED semantics with real examples from the target repo, health states, measured ingestion time /
+evidence counts / Gemini calls for the target repo, known limitations.
+Commit: `docs(agent-2): phase 5 - preprocessing and indexing documentation`
 
-**Verification:** Run `python -m py_compile` on `backend/app/preprocessing/*.py` and smoke-parse a sample `.py`, `.md`, `.sql`, and `.log` file.
-
-**Commit:**
-```bash
-git add backend/app/preprocessing
-git commit -m "feat(agent-2): phase 1 - deterministic ast, tree-sitter, pdf, log, api, sql, and fallback parsers"
-git push -u origin agent-2/preprocessing-indexing
-```
-
----
-
-### Phase 2: Multimodal Visual Parser (Gemini Vision OCR + Diagram Interpretation) & Normalization Chunker (Partition 2B)
-**Goal:** Interpret images/diagrams with Gemini Vision (both OCR text extraction AND visual entity/relationship modeling) and normalize all modalities into canonical `EvidenceObject` chunks.
-
-**Files to Create:**
-- `backend/app/preprocessing/visual_parser.py`
-  - Process repository images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) + extracted PDF images up to `settings.max_visual_files_per_repo` (prioritizing paths containing `arch`, `diagram`, `flow`, `erd`, `schema`, `system`, `screenshot`, `docs/`).
-  - For `.svg`: extract embedded XML `<text>` tags deterministically first (using `defusedxml`) and pass SVG source/summary to Gemini text/vision for entity & relationship extraction.
-  - For raster images (`.png`, `.jpg`, `.jpeg`, `.webp`): verify readability via `Pillow`, normalize large images if needed, then call `gemini_client.generate_with_image(...)` with `response_schema=VisualInterpretation` (`app.schemas.evidence.VisualInterpretation`) and `thinking_level=settings.gemini_vision_thinking_level`.
-  - Prompt instructs Gemini to:
-    1. Perform faithful **OCR** extracting every visible label, file path, route, table name, or error message into `ocr_text`.
-    2. Classify `image_type` (`architecture_diagram`, `workflow_diagram`, `er_diagram`, `ui_screenshot`, `error_screenshot`, etc.).
-    3. Extract concrete `entities`, directed `relationships`, `detected_code_hints`, and a concise technical `summary`.
-  - Produce an `EvidenceObject(modality=Modality.IMAGE, artifact_ref=posix_rel_path, ocr_text=..., visual_entities=..., content=<combined OCR + structured interpretation>)`.
-  - Handle Gemini API failures gracefully with `FailedFileRecord`.
-- `backend/app/preprocessing/chunker.py`
-  - Code-aware chunker respecting `settings.chunk_max_chars` and `settings.chunk_overlap_chars`.
-  - Never splits a small/medium function or class across chunks; only splits oversized symbols on logical line boundaries while preserving accurate `start_line`, `end_line`, `file_path`, `symbol_names`, `page_number`, and `artifact_ref`.
-  - Assign deterministic unique IDs `ev_00001`, `ev_00002`, ... across the entire repository.
-  - Normalize all modalities into `list[EvidenceObject]`.
-
-**Verification:** Smoke-run `visual_parser.py` on a sample diagram image (if `GEMINI_API_KEY` is configured) or verify `chunker.py` outputs valid `EvidenceObject` models.
-
-**Commit:**
-```bash
-git add backend/app/preprocessing/visual_parser.py backend/app/preprocessing/chunker.py
-git commit -m "feat(agent-2): phase 2 - gemini vision ocr/diagram parser and code-aware evidence chunker"
-git push origin agent-2/preprocessing-indexing
-```
-
----
-
-### Phase 3: Hybrid Indexing — FAISS Vector Index, BM25 Index & Evidence Store (Partition 3A)
-**Goal:** Persist normalized evidence objects and build both dense semantic (FAISS + `gemini-embedding-2`) and sparse lexical (code-aware BM25) indexes matching `docs/SHARED_CONTRACTS.md` Section 3.
-
-**Files to Create:**
-- `backend/app/indexing/__init__.py`
-- `backend/app/indexing/tokenizer.py`
-  - Export `code_tokenize(text: str) -> list[str]` splitting non-alphanumeric delimiters, `snake_case`, and `camelCase`/`PascalCase` (e.g., `verifyAccessToken` -> `["verify", "access", "token", "verifyaccesstoken"]`) lowercased.
-  - Note: Agent 3 will import or replicate this exact tokenization rule!
-- `backend/app/indexing/evidence_store.py`
-  - Save `list[EvidenceObject]` to `settings.repo_indexes_dir(repo_id) / "evidence.json"`.
-  - Provide helper `load_evidence_store(repo_id) -> dict[str, EvidenceObject]`.
-- `backend/app/indexing/vector_index.py`
-  - Format embeddable string per `EvidenceObject` including modality, `file_path`, `symbol_names`, and `content` (truncated safely to avoid excessive token overhead).
-  - Batch embed using `gemini_client.embed_texts(texts, task_type="RETRIEVAL_DOCUMENT")` -> receives L2-normalized `float32` array of shape `(N, settings.gemini_embedding_dim)`.
-  - Build `faiss.IndexFlatIP(dim)`, add vectors, save `faiss.index` and `faiss_id_map.json` (`list[str]` of `evidence_id`s) into `settings.repo_indexes_dir(repo_id)`.
-- `backend/app/indexing/bm25_index.py`
-  - Tokenize every `EvidenceObject` (`file_path + symbol_names + content`) using `code_tokenize`.
-  - Build `rank_bm25.BM25Okapi(corpus_tokens)`.
-  - Pickle `{"bm25": bm25, "evidence_ids": [obj.evidence_id for obj in objects]}` to `settings.repo_indexes_dir(repo_id) / "bm25.pkl"`.
-
-**Verification:** Build indexes for a small mock list of `EvidenceObject`s and confirm `evidence.json`, `faiss.index`, `faiss_id_map.json`, and `bm25.pkl` exist and load cleanly.
-
-**Commit:**
-```bash
-git add backend/app/indexing/tokenizer.py backend/app/indexing/evidence_store.py backend/app/indexing/vector_index.py backend/app/indexing/bm25_index.py backend/app/indexing/__init__.py
-git commit -m "feat(agent-2): phase 3 - evidence store, gemini-embedding-2 faiss index, and code-aware bm25 index"
-git push origin agent-2/preprocessing-indexing
-```
-
----
-
-### Phase 4: Code Graph, Cross-Modal Linker, Health Check & Pipeline Entrypoint (Partition 3B)
-**Goal:** Construct the symbol registry + dependency/call graph, link visual entities to code/docs with provenance, run health checks, and expose `IngestionPipeline` implementing `IngestionPipelineProtocol`.
-
-**Files to Create:**
-- `backend/app/indexing/code_graph.py`
-  - Aggregate all `SymbolEntry` items from `code_parser` and `api_sql_parser`.
-  - Build a `networkx.DiGraph` resolving:
-    - Module import edges (`IMPORTS`) resolving relative and package imports to actual repo `file_path`s where statically resolvable.
-    - Function/method call edges (`CALLS`) matching symbol names across same-file and imported modules.
-    - Class inheritance (`INHERITS`), definition (`DEFINES`), and SQL table references (`REFERENCES_TABLE`).
-  - Compute `module_dependencies` (`file -> imported files`) AND `reverse_dependencies` (`file -> files importing it`, critical for Agent 3 Impact Analysis!).
-  - Save `CodeGraphData` to `settings.repo_indexes_dir(repo_id) / "graph.json"`.
-- `backend/app/indexing/cross_modal_linker.py`
-  - **Step 1 (Deterministic Matching):** For every visual `EvidenceObject` (`visual_entities`, `ocr_text`, `detected_code_hints`), normalize tokens and match against:
-    - Exact / case-insensitive `SymbolEntry.name` & `qualified_name` -> `status=LinkStatus.VERIFIED`, `provenance="deterministic_exact_symbol"`.
-    - Exact / suffix `file_path` or API endpoint route match -> `status=LinkStatus.VERIFIED`, `provenance="deterministic_path_match"`.
-    - Partial fuzzy/token overlap against code symbols or doc headings -> candidate ambiguous matches.
-  - **Step 2 (Optional Gemini LLM Disambiguation):** When `settings.enable_cross_modal_llm_resolution` is `True` and ambiguous visual entities remain (with top-5 candidate symbols/files), make a batched `gemini_client.generate_text(...)` call returning verified/inferred `CrossModalLink` candidates with `status=LinkStatus.INFERRED`, `provenance="llm_disambiguated"`.
-  - Save `list[CrossModalLink]` to `settings.repo_indexes_dir(repo_id) / "cross_modal_links.json"`.
-- `backend/app/indexing/health_check.py`
-  - Inspect parser coverage ratio (`succeeded_files / max(1, included_files)`), index files present (`faiss.index`, `bm25.pkl`, `graph.json`, `cross_modal_links.json`, `evidence.json`), and modality counts.
-  - Emit `HealthCheckResult`:
-    - `FAILED` if `total_evidence_objects == 0` OR both vector & BM25 indexes failed.
-    - `PARTIAL_READY` if usable evidence exists AND (any non-trivial parser failure occurred OR an optional component like vector index / visual parsing partially failed); populate `limitations` and `failed_files`.
-    - `READY` otherwise.
-- `backend/app/indexing/pipeline.py`
-  - Export `class IngestionPipeline` implementing `app.interfaces.IngestionPipelineProtocol`:
-    ```python
-    class IngestionPipeline:
-        def run(
-            self,
-            manifest: RepositoryManifest,
-            status_callback: Optional[StatusUpdateCallback] = None,
-        ) -> HealthCheckResult:
-    ```
-  - Step flow:
-    1. Notify `IngestionStatus.PREPROCESSING`, dispatch manifest entries to the appropriate parsers (in parallel threads for I/O/parsing or safe loop with exception isolation), normalize via `chunker`.
-    2. Notify `IngestionStatus.INDEXING`, run EvidenceStore, FAISS VectorIndex, BM25Index, CodeGraph, CrossModalLinker.
-    3. Run `HealthCheckResult`, write `settings.repo_status_path(repo_id)` JSON, notify final status (`READY`, `PARTIAL_READY`, or `FAILED`) via `status_callback`, and return `HealthCheckResult`.
-
-**Verification:** Run `IngestionPipeline().run(sample_manifest)` end-to-end on a small local directory containing `.py`, `.md`, `.sql`, `.log`, and `.png`; verify all 6 files in `data/repos/{repo_id}/indexes/` and `status.json`.
-
-**Commit:**
-```bash
-git add backend/app/indexing
-git commit -m "feat(agent-2): phase 4 - code graph, cross-modal linker, health check, and ingestion pipeline"
-git push origin agent-2/preprocessing-indexing
-```
-
----
-
-### Phase 5: User-Readable Preprocessing & Indexing Documentation
-**Goal:** Document every parser, chunking rule, index file format, cross-modal linking heuristic, and known limitation.
-
-**File to Create:**
-- `docs/agent-2-preprocessing-indexing-docs.md` covering:
-  - Supported file formats and parser architecture (Partition 2)
-  - Gemini Vision OCR + Diagram interpretation prompt/schema behavior
-  - Code-aware chunking & metadata preservation rules
-  - Knowledge store layout (`evidence.json`, `faiss.index`, `bm25.pkl`, `graph.json`, `cross_modal_links.json`)
-  - Cross-modal `VERIFIED` vs `INFERRED` provenance semantics
-  - Health-check state transitions (`READY` / `PARTIAL_READY` / `FAILED`) and graceful fallback behavior
-
-**Commit:**
-```bash
-git add docs/agent-2-preprocessing-indexing-docs.md
-git commit -m "docs(agent-2): phase 5 - add user-readable preprocessing and indexing documentation"
-git push origin agent-2/preprocessing-indexing
-```
-
----
-
-## 3. Integration Readiness Checklist
-Before signaling ready to merge into `main`:
-- [ ] `from app.indexing.pipeline import IngestionPipeline` succeeds cleanly and satisfies `isinstance(IngestionPipeline(), IngestionPipelineProtocol)`.
-- [ ] All index artifacts match the exact filenames and schemas in `docs/SHARED_CONTRACTS.md` Section 3.
-- [ ] Every `EvidenceObject.file_path` and `artifact_ref` is POSIX-relative (no absolute OS paths or `..`).
-- [ ] All AI calls go exclusively through `app.core.gemini_client.gemini_client`.
-- [ ] Zero edits to frozen shared contract files or other agents' directories.
-- [ ] `python -m py_compile` passes across `backend/app/preprocessing/` and `backend/app/indexing/`.
+## 3. Ready-to-merge checklist
+- [ ] `load_ingestion_pipeline()` returns the real pipeline (`/api/health` → `components.ingestion == "real"`).
+- [ ] Index files exactly as contract §3; `index_meta.json` model/dim match settings; IDs from `app.core.storage`.
+- [ ] Missing/invalid Gemini key ⇒ `PARTIAL_READY` with BM25 + graph, never a crash.
+- [ ] All paths POSIX-relative; images carry `artifact_ref` + `artifact_root`; PDFs carry `page_number`.
+- [ ] `python scripts/smoke_check.py` passes; `--live` passes once the key is available.

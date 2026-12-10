@@ -31,10 +31,13 @@ data/
 *.db
 *.sqlite
 *.sqlite3
-*.faiss
+*.npy
 *.pkl
 backend/data/
-evaluation/results/
+# Evaluation results ARE committed (submission requirement); only scratch runs are ignored.
+evaluation/results/tmp/
+evaluation/target_repo/
+evaluation/*.zip
 
 # Frontend / Node
 frontend/node_modules/

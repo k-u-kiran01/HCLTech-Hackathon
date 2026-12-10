@@ -1,4 +1,4 @@
-"""FROZEN SHARED CONTRACT — Symbol registry, dependency graph, and call graph."""
+"""SHARED CONTRACT (owner: Integration Lead) — Symbol registry, dependency graph, and call graph."""
 
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ class SymbolKind(str, Enum):
 
 
 class SymbolEntry(BaseModel):
-    symbol_id: str = Field(..., description="Unique symbol key, e.g. backend/auth.py::verify_token")
+    symbol_id: str = Field(..., description="app.core.storage.make_symbol_id(file_path, qualified_name)")
     name: str
-    qualified_name: str
+    qualified_name: str = Field(..., description="Class.method or function name; module symbols use the dotted module path")
     kind: SymbolKind
     file_path: str
     start_line: int = Field(..., ge=1)
@@ -29,8 +29,9 @@ class SymbolEntry(BaseModel):
     language: Optional[str] = None
     signature: Optional[str] = None
     docstring: Optional[str] = None
+    route: Optional[str] = Field(default=None, description="HTTP method + path for ENDPOINT symbols, e.g. 'POST /api/login'")
     imports: list[str] = Field(default_factory=list)
-    calls: list[str] = Field(default_factory=list)
+    calls: list[str] = Field(default_factory=list, description="Raw callee names as written in source")
 
 
 class GraphEdgeKind(str, Enum):
@@ -43,6 +44,12 @@ class GraphEdgeKind(str, Enum):
 
 
 class GraphEdge(BaseModel):
+    """
+    Node IDs are SymbolEntry.symbol_id or, for module-level nodes, the POSIX file path.
+    Unresolvable targets (dynamic dispatch, framework magic, external libs) use `unresolved::<raw name>`
+    with resolved=False — the agent must present these as uncertain.
+    """
+
     source_id: str
     target_id: str
     kind: GraphEdgeKind
@@ -53,16 +60,14 @@ class GraphEdge(BaseModel):
 
 
 class CodeGraphData(BaseModel):
-    """Serialized into `data/repos/{repo_id}/indexes/graph.json` by Agent 2 and loaded by Agent 3."""
+    """Serialized into `indexes/graph.json` by Agent 2 and loaded into a networkx.DiGraph by Agent 3."""
 
     repo_id: str
     symbols: list[SymbolEntry] = Field(default_factory=list)
     edges: list[GraphEdge] = Field(default_factory=list)
     module_dependencies: dict[str, list[str]] = Field(
-        default_factory=dict,
-        description="file_path -> list of imported file_paths/modules",
+        default_factory=dict, description="file_path -> repo file_paths it imports (resolved only)"
     )
     reverse_dependencies: dict[str, list[str]] = Field(
-        default_factory=dict,
-        description="file_path -> list of file_paths that depend on it (for Impact Analysis)",
+        default_factory=dict, description="file_path -> repo file_paths that import it (impact analysis)"
     )

@@ -1,4 +1,7 @@
-"""FROZEN SHARED CONTRACT — Repository acquisition, manifest & ingestion status schemas."""
+"""SHARED CONTRACT (owner: Integration Lead) — Repository acquisition, manifest & ingestion status schemas.
+
+Enums are `str` Enums: persist `.value` in SQLite String columns and rebuild with `IngestionStatus(value)`.
+"""
 
 from __future__ import annotations
 
@@ -33,6 +36,7 @@ class FileCategory(str, Enum):
     SQL_SCHEMA = "sql_schema"
     LOG = "log"
     TEST_REPORT = "test_report"
+    CONFIG = "config"
     UNSUPPORTED = "unsupported"
 
 
@@ -58,6 +62,9 @@ class RepositoryManifest(BaseModel):
     branch: Optional[str] = None
     commit_sha: Optional[str] = None
     license_name: Optional[str] = None
+    include_paths: list[str] = Field(
+        default_factory=list, description="Optional POSIX path prefixes limiting ingestion scope (large repos)"
+    )
     created_at: datetime
     total_files_discovered: int = 0
     total_files_included: int = 0
@@ -84,8 +91,8 @@ class ModalityAvailability(BaseModel):
 
 
 class IndexReadiness(BaseModel):
-    vector_index: bool = False
-    bm25_index: bool = False
+    vector_index: bool = False  # embeddings.npy + embedding_ids.json + index_meta.json written
+    bm25_index: bool = False    # evidence.json non-empty (BM25 is rebuilt in memory by Agent 3 at load time)
     code_graph: bool = False
     cross_modal_links: bool = False
     evidence_store: bool = False
@@ -94,7 +101,7 @@ class IndexReadiness(BaseModel):
 class HealthCheckResult(BaseModel):
     """Produced by Agent 2 (Partition 3 Health Check)."""
 
-    status: IngestionStatus
+    status: IngestionStatus = Field(..., description="Final pipeline status: READY | PARTIAL_READY | FAILED")
     parser_coverage_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     total_evidence_objects: int = 0
     total_symbols: int = 0
@@ -105,6 +112,34 @@ class HealthCheckResult(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     failed_files: list[FailedFileRecord] = Field(default_factory=list)
     error_message: Optional[str] = None
+
+
+class IndexMeta(BaseModel):
+    """Written to indexes/index_meta.json by Agent 2; Agent 3 refuses vector search on model/dim mismatch."""
+
+    repo_id: str
+    embedding_model: str
+    embedding_dim: int
+    embedded_count: int = 0
+    total_evidence: int = 0
+    embedding_truncated: bool = False
+    built_at: datetime
+
+
+class RepoContext(BaseModel):
+    """Typed repository metadata passed by Agent 1 to the orchestrator (replaces untyped dicts)."""
+
+    repo_id: str
+    owner_user_id: str
+    name: str
+    status: IngestionStatus
+    source_url: Optional[str] = None
+    branch: Optional[str] = None
+    commit_sha: Optional[str] = None
+    license_name: Optional[str] = None
+    category_counts: dict[str, int] = Field(default_factory=dict)
+    modalities: ModalityAvailability = Field(default_factory=ModalityAvailability)
+    limitations: list[str] = Field(default_factory=list)
 
 
 class RepositoryIngestResponse(BaseModel):
@@ -138,4 +173,6 @@ class RepositoryStatusResponse(BaseModel):
 
 
 class RepositoryListResponse(BaseModel):
+    """List endpoints ALWAYS return a wrapper object, never a raw JSON array, and are not paginated."""
+
     repositories: list[RepositoryStatusResponse] = Field(default_factory=list)
