@@ -1,0 +1,236 @@
+@import "tailwindcss";
+
+@theme {
+  /* Color tokens from codeSense Stitch design system */
+  --color-primary: #903F00;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #B45309;
+  --color-on-primary-container: #FFF1EB;
+  --color-primary-tint: #FFEDE5;
+  --color-on-primary-tint: #532200;
+
+  --color-secondary: #006A61;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #86F2E4;
+  --color-on-secondary-container: #003732;
+  --color-secondary-tint: #E6F7F5;
+  --color-on-secondary-tint: #003732;
+
+  --color-tertiary: #005998;
+  --color-on-tertiary: #FFFFFF;
+  --color-tertiary-container: #D2E4FF;
+  --color-on-tertiary-container: #001D36;
+
+  --color-error: #BA1A1A;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #93000A;
+
+  --color-background: #F8FAF9;
+  --color-on-background: #191C1C;
+  --color-surface: #F8FAF9;
+  --color-on-surface: #191C1C;
+  --color-on-surface-muted: #5C5F5E;
+
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F2F4F3;
+  --color-surface-container: #ECEEED;
+  --color-surface-container-high: #E6E9E8;
+  --color-surface-container-highest: #E1E3E2;
+
+  --color-outline: #757877;
+  --color-outline-variant: #D5D9D8;
+  --color-inverse-surface: #191C1C;
+  --color-inverse-on-surface: #EFF1F0;
+
+  /* Border radius */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* Spacing gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-page-margin: 20px;
+
+  /* Typography */
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-headline: "Plus Jakarta Sans", sans-serif;
+  --font-title: "Plus Jakarta Sans", sans-serif;
+  --font-body: "Rubik", sans-serif;
+  --font-label: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "Red Hat Mono", monospace;
+
+  /* Type scale */
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 44px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 30px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-headline-md--letter-spacing: -0.15px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-md: 15px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 21px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0.1px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.3px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--font-weight: 400;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 18px;
+  --text-mono-sm--font-weight: 500;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    font-family: var(--font-body);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Safe markdown typography styling */
+.codesense-markdown {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-on-surface);
+}
+
+.codesense-markdown > * + * {
+  margin-top: 0.75rem;
+}
+
+.codesense-markdown h1,
+.codesense-markdown h2,
+.codesense-markdown h3,
+.codesense-markdown h4 {
+  font-family: var(--font-title);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  margin-top: 1rem;
+  margin-bottom: 0.35rem;
+}
+
+.codesense-markdown h1 {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.codesense-markdown h2 {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.codesense-markdown h3 {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.codesense-markdown ul {
+  list-style-type: disc;
+  padding-left: 1.25rem;
+}
+
+.codesense-markdown ol {
+  list-style-type: decimal;
+  padding-left: 1.25rem;
+}
+
+.codesense-markdown li + li {
+  margin-top: 0.25rem;
+}
+
+.codesense-markdown code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background-color: var(--color-surface-container);
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+}
+
+.codesense-markdown pre {
+  background-color: var(--color-surface-container-low);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+
+.codesense-markdown pre code {
+  background-color: transparent;
+  padding: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.codesense-markdown blockquote {
+  border-left: 3px solid var(--color-secondary);
+  background-color: var(--color-surface-container-low);
+  padding: 0.5rem 0.75rem;
+  color: var(--color-on-surface-muted);
+  border-radius: 0 4px 4px 0;
+}
+
+.codesense-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.codesense-markdown th,
+.codesense-markdown td {
+  border: 1px solid var(--color-outline-variant);
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+}
+
+.codesense-markdown th {
+  background-color: var(--color-surface-container-low);
+  font-family: var(--font-label);
+  font-weight: 600;
+}
