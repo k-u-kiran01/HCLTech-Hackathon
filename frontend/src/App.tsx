@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FileSearch, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import {
   ApiError,
   apiClient,
@@ -7,15 +7,36 @@ import {
   getToken,
   setUnauthorizedHandler,
 } from './api/client';
+import { AnalysisView } from './components/AnalysisView';
 import { AppShell, type WorkspaceTab } from './components/AppShell';
 import { AuthPage } from './components/AuthPage';
+import { ChatView, type EvidenceSelectionPayload } from './components/ChatView';
+import { EvidencePanel } from './components/EvidencePanel';
 import { IngestPanel } from './components/IngestPanel';
 import { RepoStatus } from './components/RepoStatus';
+import { TestsView } from './components/TestsView';
 import type {
+  BudgetUsage,
+  Citation,
   RepositoryIngestResponse,
   RepositoryStatusResponse,
+  ToolCallTrace,
   UserPublic,
 } from './types/api';
+
+interface InspectionState {
+  citations: Citation[];
+  toolTrace: ToolCallTrace[];
+  budgetUsage: BudgetUsage | null;
+  selectedCitationId: string | null;
+}
+
+const EMPTY_INSPECTION: InspectionState = {
+  citations: [],
+  toolTrace: [],
+  budgetUsage: null,
+  selectedCitationId: null,
+};
 
 export default function App() {
   const [user, setUser] = useState<UserPublic | null>(null);
@@ -27,6 +48,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('repo');
   const [showEvidencePanel, setShowEvidencePanel] = useState(true);
   const [repoLoadError, setRepoLoadError] = useState<string | null>(null);
+
+  const [inspection, setInspection] = useState<InspectionState>(EMPTY_INSPECTION);
 
   const selectedRepo =
     repositories.find((r) => r.repo_id === selectedRepoId) ?? repositories[0] ?? null;
@@ -62,6 +85,7 @@ export default function App() {
       setUser(null);
       setRepositories([]);
       setSelectedRepoId(null);
+      setInspection(EMPTY_INSPECTION);
       setSessionNotice('Your session expired or was revoked. Please sign in again.');
     });
     return () => setUnauthorizedHandler(null);
@@ -108,9 +132,15 @@ export default function App() {
       setUser(null);
       setRepositories([]);
       setSelectedRepoId(null);
+      setInspection(EMPTY_INSPECTION);
       setSessionNotice(null);
     }
   }
+
+  const handleSelectRepo = useCallback((repoId: string) => {
+    setSelectedRepoId(repoId);
+    setInspection(EMPTY_INSPECTION);
+  }, []);
 
   const handleStatusUpdated = useCallback((updated: RepositoryStatusResponse) => {
     setRepositories((prev) => {
@@ -122,9 +152,21 @@ export default function App() {
 
   async function handleIngested(response: RepositoryIngestResponse) {
     setActiveTab('repo');
+    setInspection(EMPTY_INSPECTION);
     await refreshRepositories(response.repo_id);
     setSelectedRepoId(response.repo_id);
   }
+
+  const handleInspectEvidence = useCallback((payload: EvidenceSelectionPayload) => {
+    setShowEvidencePanel(true);
+    setInspection({
+      citations: payload.citations,
+      toolTrace: payload.toolTrace,
+      budgetUsage: payload.budgetUsage,
+      selectedCitationId:
+        payload.selectedCitationId ?? payload.citations[0]?.citation_id ?? null,
+    });
+  }, []);
 
   if (authChecking) {
     return (
@@ -141,54 +183,70 @@ export default function App() {
     return <AuthPage onAuthenticated={handleAuthenticated} sessionNotice={sessionNotice} />;
   }
 
-  return (
-    <AppShell
-      user={user}
-      repositories={repositories}
-      selectedRepo={selectedRepo}
-      onSelectRepo={(repoId) => setSelectedRepoId(repoId)}
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
-      showEvidencePanel={showEvidencePanel}
-      onToggleEvidencePanel={() => setShowEvidencePanel((v) => !v)}
-      onLogout={handleLogout}
-      mainContent={
-        <div className="p-gutter-xl max-w-4xl w-full mx-auto flex flex-col gap-gutter-lg">
+  let mainContent;
+  if (activeTab === 'repo') {
+    mainContent = (
+      <div className="flex-1 overflow-y-auto px-gutter-xl py-gutter-xl">
+        <div className="max-w-4xl mx-auto flex flex-col gap-gutter-lg">
           {repoLoadError && (
             <div className="px-gutter-md py-gutter-sm rounded bg-error-container text-on-error-container border border-error/30 font-body text-body-sm">
               {repoLoadError}
             </div>
           )}
+          <IngestPanel onIngested={handleIngested} />
+          <RepoStatus repo={selectedRepo} onStatusUpdated={handleStatusUpdated} />
+        </div>
+      </div>
+    );
+  } else if (activeTab === 'analysis') {
+    mainContent = (
+      <AnalysisView
+        repo={selectedRepo}
+        onInspectEvidence={handleInspectEvidence}
+        onGoToRepoTab={() => setActiveTab('repo')}
+      />
+    );
+  } else if (activeTab === 'tests') {
+    mainContent = (
+      <TestsView
+        repo={selectedRepo}
+        onInspectEvidence={handleInspectEvidence}
+        onGoToRepoTab={() => setActiveTab('repo')}
+      />
+    );
+  } else {
+    mainContent = (
+      <ChatView
+        repo={selectedRepo}
+        onInspectEvidence={handleInspectEvidence}
+        onGoToRepoTab={() => setActiveTab('repo')}
+      />
+    );
+  }
 
-          {activeTab === 'repo' ? (
-            <>
-              <IngestPanel onIngested={handleIngested} />
-              <RepoStatus repo={selectedRepo} onStatusUpdated={handleStatusUpdated} />
-            </>
-          ) : (
-            <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl">
-              <h2 className="font-headline text-headline-md text-on-surface">
-                Workspace tab: {activeTab}
-              </h2>
-              <p className="font-body text-body-md text-on-surface-muted mt-1">
-                {selectedRepo
-                  ? `Active repository: ${selectedRepo.name} (${selectedRepo.status})`
-                  : 'No repositories ingested yet. Switch to Repo Status to ingest one.'}
-              </p>
-            </div>
-          )}
-        </div>
-      }
+  return (
+    <AppShell
+      user={user}
+      repositories={repositories}
+      selectedRepo={selectedRepo}
+      onSelectRepo={handleSelectRepo}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      showEvidencePanel={showEvidencePanel}
+      onToggleEvidencePanel={() => setShowEvidencePanel((v) => !v)}
+      onLogout={handleLogout}
+      mainContent={mainContent}
       evidencePanel={
-        <div className="flex-1 flex flex-col">
-          <div className="px-gutter-lg py-gutter-md bg-surface-container-lowest border-b border-outline-variant flex items-center gap-2">
-            <FileSearch className="w-4 h-4 text-secondary" />
-            <span className="font-title text-title-md text-on-surface">Evidence Inspector</span>
-          </div>
-          <div className="p-gutter-xl text-on-surface-muted font-body text-body-sm">
-            Citations and agent tool traces will appear here.
-          </div>
-        </div>
+        <EvidencePanel
+          repoId={selectedRepo?.repo_id ?? null}
+          citations={inspection.citations}
+          toolTrace={inspection.toolTrace}
+          budgetUsage={inspection.budgetUsage}
+          selectedCitationId={inspection.selectedCitationId}
+          onSelectCitationId={(cid) =>
+            setInspection((prev) => ({ ...prev, selectedCitationId: cid }))
+          }
+        />
       }
     />
   );
