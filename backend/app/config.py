@@ -10,9 +10,10 @@ app boots without a `.env` (only Gemini calls require GEMINI_API_KEY).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 # Resolve repository root so `.env` works whether launched from root or `backend/`
 _THIS_FILE = Path(__file__).resolve()
@@ -36,6 +37,43 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """
+        Let explicit non-placeholder values in project `.env` override stale Windows/OS
+        environment variables, while still falling back to OS env vars whenever `.env`
+        is missing or still contains a `REPLACE_WITH...` placeholder (CI / Docker friendly).
+        """
+        class _NonPlaceholderDotEnv(PydanticBaseSettingsSource):
+            def __init__(self, inner: PydanticBaseSettingsSource) -> None:
+                super().__init__(settings_cls)
+                self._inner = inner
+
+            def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+                return self._inner.get_field_value(field, field_name)
+
+            def __call__(self) -> dict[str, Any]:
+                raw = self._inner()
+                return {
+                    k: v
+                    for k, v in raw.items()
+                    if not (isinstance(v, str) and v.strip().startswith(PLACEHOLDER_PREFIX))
+                }
+
+        return (
+            init_settings,
+            _NonPlaceholderDotEnv(dotenv_settings),
+            env_settings,
+            file_secret_settings,
+        )
 
     # 1. Application & Server
     app_name: str = "CodeSense"

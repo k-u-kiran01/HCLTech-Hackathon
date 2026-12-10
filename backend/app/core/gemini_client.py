@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import mimetypes
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -338,13 +339,23 @@ class GeminiClient:
                     break
                 except errors.APIError as exc:
                     last_err = exc
-                    if getattr(exc, "code", None) not in _RETRYABLE_STATUS:
+                    code = getattr(exc, "code", None)
+                    if code not in _RETRYABLE_STATUS:
+                        break
+                    if code == 429 and ("PerDay" in str(exc) or "requests per day" in str(exc).lower()):
+                        logger.warning("Gemini embedding daily quota exhausted; aborting retries.")
                         break
                 except Exception as exc:
                     last_err = exc
                 logger.warning("Gemini embed batch @%s attempt %s failed: %s", start, attempt + 1, last_err)
                 if attempt < settings.gemini_max_retries:
-                    time.sleep(2.0 * (attempt + 1))
+                    delay = 2.0 * (attempt + 1)
+                    # Honor server-requested retryDelay (e.g. 'retryDelay': '58s') on RPM 429s
+                    m = re.search(r"retry(?:Delay['\"]?\s*[:=]\s*['\"]?| in\s+)(\d+(?:\.\d+)?)s", str(last_err))
+                    if m and "429" in str(last_err):
+                        delay = min(65.0, max(delay, float(m.group(1)) + 1.5))
+                        logger.info("Embedding rate-limited (429 RPM); waiting %.1fs before retry...", delay)
+                    time.sleep(delay)
             if last_err is not None:
                 raise GeminiCallError(f"Gemini embed_content failed: {last_err}") from last_err
 

@@ -40,6 +40,7 @@ _MAX_SNIPPET_CHARS = 600
 _REDACT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END [^-]+-----"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    re.compile(r"\bAQ\.[0-9A-Za-z._-]{30,}\b"),
     re.compile(r"\bsk-(?:live|test|proj)?[0-9A-Za-z_-]{20,}\b"),
     re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{30,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
