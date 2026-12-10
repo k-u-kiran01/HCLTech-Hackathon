@@ -1,0 +1,390 @@
+@startuml
+
+title CodeSense - Multimodal Agentic RAG Architecture
+
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam activityBackgroundColor #F1F5F9
+skinparam activityBorderColor #64748B
+skinparam activityDiamondBackgroundColor #FFF3CD
+skinparam activityDiamondBorderColor #D97706
+skinparam ArrowColor #64748B
+skinparam roundcorner 12
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+start
+
+partition "1. Authentication and Repository Acquisition" {
+
+    :Register / Login;
+
+    if (Valid session?) then (Yes)
+    else (No)
+        :Return authentication error; <<#FEE2E2>>
+        stop
+    endif
+
+    :Accept repository input;
+
+    if (Input type?) then (GitHub URL)
+        :Validate public GitHub URL;
+        :Clone repository and record commit;
+    else (ZIP Upload)
+        :Validate archive and size;
+        :Prevent path traversal and ZIP bombs;
+        :Safely extract repository;
+    endif
+
+    if (Acquisition successful?) then (Yes)
+        :Record repository ID, owner,
+        licence and snapshot metadata;
+    else (No)
+        :Return acquisition error; <<#FEE2E2>>
+        stop
+    endif
+
+    :Discover and classify files;
+    :Filter irrelevant files and secrets;
+    :Create repository manifest;
+}
+
+partition "2. Multimodal Preprocessing" {
+
+    fork
+        :Source code;
+        :[DETERMINISTIC]\nAST / Tree-sitter parsing;
+        :Extract functions, classes,
+        imports and function calls;
+
+    fork again
+        :Documentation and PDFs;
+        :[DETERMINISTIC]\nMarkdown / PyMuPDF parsing;
+        :Extract text and page references;
+
+    fork again
+        :Images and diagrams;
+        :[OCR MODEL - GEMINI VISION]\nExtract visible text; <<#CCFBF1>>
+        :[VISION LLM - GEMINI 4 HYDROGEN]\nInterpret diagrams, screenshots,
+        entities and visual relationships; <<#EDE9FE>>
+
+    fork again
+        :Logs and test reports;
+        :[DETERMINISTIC]\nStructured parsing and Regex;
+        :Extract errors and stack traces;
+
+    fork again
+        :API specifications and SQL;
+        :[DETERMINISTIC]\nJSON / YAML / SQL parsing;
+        :Extract endpoints and schemas;
+
+    end fork
+
+    if (Parser failures?) then (Yes)
+        :Apply safe fallback parsers;
+        :Record failed and unsupported files;
+    endif
+
+    :[DETERMINISTIC]\nNormalize evidence objects;
+    :Code-aware chunking;
+    :Attach file paths, line numbers,
+    page numbers and artefact references;
+}
+
+partition "3. Knowledge Construction and Indexing" {
+
+    fork
+        :[EMBEDDING MODEL - GEMINI EMBEDDING 2]\nBatch embed code, documents,
+        logs and visual descriptions; <<#DBEAFE>>
+
+        :[DETERMINISTIC]\nBuild FAISS vector index;
+
+    fork again
+        :[DETERMINISTIC]\nTokenize source and documents;
+        :Build BM25 keyword index;
+
+    fork again
+        :[DETERMINISTIC]\nBuild symbol registry;
+        :Build dependency and call graph;
+        :Extract statically resolvable flows;
+
+    fork again
+        :[DETERMINISTIC]\nMatch visual entities with
+        symbols, paths and documentation;
+
+        :[LLM - OPTIONAL (GEMINI 4 HYDROGEN)]\nResolve ambiguous cross-modal
+        relationships; <<#F3E8FF>>
+
+        :Store relationships with provenance
+        and verified/inferred status;
+
+    fork again
+        :[DETERMINISTIC]\nStore original artefacts,
+        metadata and evidence objects;
+
+    end fork
+
+    :[DETERMINISTIC]\nRepository health check;
+    :Check parser coverage, index readiness
+    and modality availability;
+
+    if (Usable evidence available?) then (Yes)
+
+        if (Incomplete ingestion?) then (Yes)
+            :PARTIAL_READY; <<#FFF3CD>>
+            :Record limitations and failed components;
+        else (No)
+            :READY; <<#DCFCE7>>
+        endif
+
+    else (No)
+        :FAILED; <<#FEE2E2>>
+        :Report ingestion errors;
+        stop
+    endif
+
+    :Expose ingestion status;
+}
+
+partition "4. Query Understanding and Planning" {
+
+    repeat
+
+        :Receive user query;
+        :Validate session and repository ownership;
+
+        if (Authorized?) then (Yes)
+            :Load conversation context
+            and repository metadata;
+        else (No)
+            :Return forbidden error; <<#FEE2E2>>
+            stop
+        endif
+
+        :[LLM - CALL 1 (GEMINI 4 HYDROGEN MEDIUM)]\nResolve conversation context,
+        classify intent, extract entities
+        and detect ambiguity; <<#F3E8FF>>
+
+        while (Query ambiguous?) is (Yes)
+            :Request clarification;
+            :Receive clarified query;
+            :[LLM]\nResolve clarified intent; <<#F3E8FF>>
+        endwhile (No)
+
+        switch (Investigation type)
+
+            case (Code Understanding)
+                :Select symbol and API tracing tools;
+
+            case (Impact Analysis)
+                :Select reverse dependency tools;
+
+            case (Root Cause Analysis)
+                :Select log and stack trace tools;
+
+            case (Security Analysis)
+                :Select static security analysis tools;
+
+            case (Test Generation)
+                :Select function and test inspection tools;
+
+            case (Multimodal Analysis)
+                :Select visual and cross-modal tools;
+
+        endswitch
+
+        :[LLM - CALL 1 CONTINUED]\nConstruct investigation plan,
+        required evidence and initial tool calls; <<#F3E8FF>>
+
+        :[DETERMINISTIC]\nInitialize investigation state,
+        token, time and tool budgets;
+
+partition "5. Agentic Retrieval and Reasoning" {
+
+        repeat
+
+            :Validate planned tool calls;
+            :Enforce repository-scoped read-only access;
+
+            fork
+                :[EMBEDDING MODEL - GEMINI EMBEDDING 2]\nGenerate query embeddings; <<#DBEAFE>>
+                :[DETERMINISTIC]\nVector similarity search;
+
+            fork again
+                :[DETERMINISTIC]\nBM25 keyword search;
+
+            fork again
+                :[DETERMINISTIC]\nSymbol lookup and graph traversal;
+
+            fork again
+                :[DETERMINISTIC]\nInspect relevant files, logs,
+                schemas and existing tests;
+
+            fork again
+                if (Visual inspection required?) then (Yes)
+                    :[VISION LLM - GEMINI 4 HYDROGEN]\nInspect original image with
+                    retrieved code context; <<#EDE9FE>>
+                endif
+
+            end fork
+
+            if (Tool execution failure?) then (Yes)
+                :Bounded retry or fallback;
+                :Record unresolved failures;
+            endif
+
+            :[DETERMINISTIC]\nReciprocal Rank Fusion;
+            :Expand relevant graph neighbours;
+            :Deduplicate evidence;
+
+            if (Reranker available?) then (Yes)
+                :[RERANKER MODEL - GEMINI 4 HYDROGEN]\nScore query-evidence relevance; <<#FFEDD5>>
+            else (No)
+                :Use RRF ranking;
+            endif
+
+            :[DETERMINISTIC]\nSelect evidence within token budget;
+            :Mark repository content as untrusted;
+
+            :[LLM - CALL 2 (GEMINI 4 HYDROGEN MEDIUM)]\nReason across retrieved evidence,
+            connect modalities, identify findings,
+            contradictions and missing evidence; <<#F3E8FF>>
+
+            if (Evidence sufficient?) then (Yes)
+
+                :[LLM - CALL 3 (GEMINI 4 HYDROGEN MEDIUM)]\nGenerate grounded answer,
+                analysis findings or suggested tests; <<#F3E8FF>>
+
+                :[DETERMINISTIC]\nValidate citation IDs, file paths,
+                line ranges and repository ownership;
+
+                :[LLM - CALL 4 (GEMINI 4 HYDROGEN MEDIUM)]\nVerify technical claims against
+                retrieved evidence; <<#F3E8FF>>
+
+                if (Verification successful?) then (Yes)
+                    :Mark investigation complete;
+                else (No)
+                    :Record unsupported claims;
+                    :[LLM]\nRepair answer or replan retrieval; <<#F3E8FF>>
+                endif
+
+            else (No)
+
+                :[LLM - CALL 2 CONTINUED]\nIdentify missing evidence,
+                reformulate queries and select
+                next investigation steps; <<#F3E8FF>>
+
+            endif
+
+            :[DETERMINISTIC]\nUpdate execution budgets;
+            :Check progress and duplicate tool calls;
+
+        repeat while (Incomplete AND budget remaining\nAND making progress?) is (Yes)
+
+}
+
+partition "6. Response and Evidence Presentation" {
+
+        if (Investigation complete?) then (Yes)
+            :Return verified answer; <<#DCFCE7>>
+        else (No)
+            :Remove unsupported claims;
+            :Return supported partial answer
+            or abstain; <<#FFF3CD>>
+        endif
+
+        :[DETERMINISTIC]\nAttach citations, source references,
+        findings, limitations and tool trace;
+
+        if (Generated unit tests?) then (Yes)
+            :Present suggested tests for manual review;
+            :Prevent automatic code execution;
+        endif
+
+        :Save conversation and investigation trace;
+        :Display answer and original evidence;
+
+}
+
+    repeat while (Another query?) is (Yes)
+}
+
+partition "7. Independent Evaluation Pipeline" {
+
+    :Load 15+ evaluation questions;
+    :Load expected answers and reference evidence;
+    :Include at least 3 cross-modal questions;
+
+    fork
+        :Run vector-only RAG baseline;
+
+    fork again
+        :Run hybrid RAG baseline;
+
+    fork again
+        :Run complete agentic RAG;
+    end fork
+
+    :Capture actual responses,
+    retrieved evidence and execution traces;
+
+    fork
+        :[DETERMINISTIC]\nRecall@K, Precision@K and MRR;
+
+    fork again
+        :[LLM JUDGE (GEMINI 4 HYDROGEN) / HUMAN REVIEW]\nEvaluate correctness,
+        completeness and groundedness; <<#FCE7F3>>
+
+    fork again
+        :[DETERMINISTIC + HUMAN REVIEW]\nValidate citation accuracy;
+
+    fork again
+        :[VISION LLM (GEMINI 4 HYDROGEN) / HUMAN REVIEW]\nEvaluate multimodal accuracy; <<#EDE9FE>>
+
+    fork again
+        :[DETERMINISTIC + HUMAN REVIEW]\nEvaluate prompt injection resistance,
+        abstention and malformed inputs;
+
+    fork again
+        :[DETERMINISTIC]\nMeasure latency, iterations,
+        token consumption and tool usage;
+
+    end fork
+
+    :Compare actual evaluation results;
+    :Record successes, failures and limitations;
+    :Generate reproducible evaluation report; <<#DCFCE7>>
+}
+
+stop
+
+legend right
+    |= Colour |= Model / Component |
+    |<#F3E8FF> | Reasoning LLM (gemini-4-hydrogen, MEDIUM) |
+    |<#EDE9FE> | Vision LLM (gemini-4-hydrogen, LOW/MEDIUM) |
+    |<#DBEAFE> | Embedding Model (gemini-embedding-2) |
+    |<#FFEDD5> | Reranker Model (Optional, gemini-4-hydrogen LOW) |
+    |<#CCFBF1> | OCR Model (gemini-4-hydrogen Vision) |
+    |<#FCE7F3> | Evaluation LLM Judge (gemini-4-hydrogen MEDIUM) |
+    |<#F1F5F9> | Deterministic Processing |
+    |<#DCFCE7> | Successful Result |
+    |<#FFF3CD> | Decision / Partial Result |
+    |<#FEE2E2> | Failure |
+
+    **Gemini-Only Model Architecture**
+    M1: Reasoning & Vision LLM -> gemini-4-hydrogen (MEDIUM)
+    M2: Embedding Model -> gemini-embedding-2 (768-dim L2-norm)
+    M3: Reranker Model (Optional) -> gemini-4-hydrogen (LOW) / RRF fallback
+    M4: OCR Engine -> gemini-4-hydrogen Vision (LOW)
+    M5: Evaluation Judge -> gemini-4-hydrogen (MEDIUM)
+
+    **Global Security Constraints**
+    * Repository-level authorization
+    * Read-only tool execution
+    * Prompt injection protection
+    * No automatic code execution
+    * Secure credential storage
+    * Bounded investigation loops
+endlegend
+
+@enduml
