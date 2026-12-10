@@ -9,7 +9,13 @@ import {
 } from './api/client';
 import { AppShell, type WorkspaceTab } from './components/AppShell';
 import { AuthPage } from './components/AuthPage';
-import type { RepositoryStatusResponse, UserPublic } from './types/api';
+import { IngestPanel } from './components/IngestPanel';
+import { RepoStatus } from './components/RepoStatus';
+import type {
+  RepositoryIngestResponse,
+  RepositoryStatusResponse,
+  UserPublic,
+} from './types/api';
 
 export default function App() {
   const [user, setUser] = useState<UserPublic | null>(null);
@@ -18,7 +24,7 @@ export default function App() {
 
   const [repositories, setRepositories] = useState<RepositoryStatusResponse[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('chat');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('repo');
   const [showEvidencePanel, setShowEvidencePanel] = useState(true);
   const [repoLoadError, setRepoLoadError] = useState<string | null>(null);
 
@@ -39,6 +45,12 @@ export default function App() {
         }
         return res.repositories[0]?.repo_id ?? null;
       });
+      if (res.repositories.length > 0 && !preferredRepoId) {
+        const first = res.repositories[0];
+        if (first.status === 'READY' || first.status === 'PARTIAL_READY') {
+          setActiveTab('chat');
+        }
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return;
       setRepoLoadError(err instanceof Error ? err.message : 'Failed to load repositories.');
@@ -100,6 +112,20 @@ export default function App() {
     }
   }
 
+  const handleStatusUpdated = useCallback((updated: RepositoryStatusResponse) => {
+    setRepositories((prev) => {
+      const exists = prev.some((r) => r.repo_id === updated.repo_id);
+      if (!exists) return [updated, ...prev];
+      return prev.map((r) => (r.repo_id === updated.repo_id ? updated : r));
+    });
+  }, []);
+
+  async function handleIngested(response: RepositoryIngestResponse) {
+    setActiveTab('repo');
+    await refreshRepositories(response.repo_id);
+    setSelectedRepoId(response.repo_id);
+  }
+
   if (authChecking) {
     return (
       <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center">
@@ -127,22 +153,30 @@ export default function App() {
       onToggleEvidencePanel={() => setShowEvidencePanel((v) => !v)}
       onLogout={handleLogout}
       mainContent={
-        <div className="p-gutter-xl max-w-4xl w-full mx-auto flex flex-col gap-gutter-md">
+        <div className="p-gutter-xl max-w-4xl w-full mx-auto flex flex-col gap-gutter-lg">
           {repoLoadError && (
             <div className="px-gutter-md py-gutter-sm rounded bg-error-container text-on-error-container border border-error/30 font-body text-body-sm">
               {repoLoadError}
             </div>
           )}
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl">
-            <h2 className="font-headline text-headline-md text-on-surface">
-              Workspace tab: {activeTab}
-            </h2>
-            <p className="font-body text-body-md text-on-surface-muted mt-1">
-              {selectedRepo
-                ? `Active repository: ${selectedRepo.name} (${selectedRepo.status})`
-                : 'No repositories ingested yet.'}
-            </p>
-          </div>
+
+          {activeTab === 'repo' ? (
+            <>
+              <IngestPanel onIngested={handleIngested} />
+              <RepoStatus repo={selectedRepo} onStatusUpdated={handleStatusUpdated} />
+            </>
+          ) : (
+            <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl">
+              <h2 className="font-headline text-headline-md text-on-surface">
+                Workspace tab: {activeTab}
+              </h2>
+              <p className="font-body text-body-md text-on-surface-muted mt-1">
+                {selectedRepo
+                  ? `Active repository: ${selectedRepo.name} (${selectedRepo.status})`
+                  : 'No repositories ingested yet. Switch to Repo Status to ingest one.'}
+              </p>
+            </div>
+          )}
         </div>
       }
       evidencePanel={
