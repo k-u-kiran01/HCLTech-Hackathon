@@ -35,7 +35,7 @@ const NAV_TABS: { id: WorkspaceTab; label: string; icon: typeof MessageSquareTex
   { id: 'chat', label: 'Chat', icon: MessageSquareText },
   { id: 'analysis', label: 'Analysis', icon: SearchCode },
   { id: 'tests', label: 'Tests', icon: FlaskConical },
-  { id: 'repo', label: 'Repo Status', icon: Activity },
+  { id: 'repo', label: 'Repositories', icon: Activity },
 ];
 
 export function AppShell({
@@ -67,7 +67,7 @@ export function AppShell({
               </span>
               {IS_MOCK_MODE && (
                 <span className="px-2 py-0.5 rounded-full bg-primary-tint text-on-primary-tint border border-primary/20 font-label text-label-sm">
-                  Mock
+                  Demo
                 </span>
               )}
             </div>
@@ -102,10 +102,10 @@ export function AppShell({
                 type="button"
                 onClick={() => onTabChange('repo')}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-sm hover:bg-surface-container-low transition-colors"
-                title="Ingest a new repository"
+                title="Add a new repository"
               >
                 <Plus className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                <span className="hidden sm:inline">Ingest</span>
+                <span className="hidden sm:inline">Add Repo</span>
               </button>
             </div>
           </div>
@@ -150,8 +150,8 @@ export function AppShell({
             <button
               type="button"
               onClick={onToggleEvidencePanel}
-              aria-label={showEvidencePanel ? 'Hide evidence panel' : 'Show evidence panel'}
-              title={showEvidencePanel ? 'Hide Evidence Inspector' : 'Show Evidence Inspector'}
+              aria-label={showEvidencePanel ? 'Hide source viewer' : 'Show source viewer'}
+              title={showEvidencePanel ? 'Hide Source Viewer' : 'Show Source Viewer'}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-sm hover:bg-surface-container-low transition-colors"
             >
               {showEvidencePanel ? (
@@ -159,7 +159,7 @@ export function AppShell({
               ) : (
                 <PanelRightOpen className="w-4 h-4 text-secondary" aria-hidden="true" />
               )}
-              <span className="hidden md:inline">Evidence</span>
+              <span className="hidden md:inline">Sources</span>
             </button>
 
             <span className="hidden sm:inline-block h-5 w-px bg-outline-variant" />

@@ -37,33 +37,33 @@ const ANALYSIS_OPTIONS: {
 }[] = [
   {
     value: 'multimodal_analysis',
-    label: 'Architecture / Diagram-to-Code Consistency',
-    description: 'Verify architecture diagrams, screenshots, and PDFs against actual code.',
-    targetPlaceholder: 'e.g. docs/architecture-pipeline.svg or core pipeline consistency',
+    label: 'Compare Diagrams & Docs with Code',
+    description: 'Check whether architecture diagrams, screenshots, and PDFs match the real code.',
+    targetPlaceholder: 'e.g. docs/architecture-pipeline.svg or core pipeline',
   },
   {
     value: 'impact_analysis',
-    label: 'Impact Analysis',
-    description: 'Trace callers, dependents, and downstream blast radius of changing a file or symbol.',
-    targetPlaceholder: 'e.g. src/parser/yaml-ast.ts::resolveTokenRefs',
+    label: 'Check Change Impact',
+    description: 'See which other files or functions could be affected if you change something.',
+    targetPlaceholder: 'e.g. src/parser/yaml-ast.ts or resolveTokenRefs',
   },
   {
     value: 'root_cause_analysis',
-    label: 'Root Cause Analysis',
-    description: 'Diagnose failures by grounding error messages and pasted logs in source code.',
-    targetPlaceholder: 'e.g. ContrastError / CyclicTokenError in emission pipeline',
+    label: 'Find Cause of an Error',
+    description: 'Paste an error message or log to trace where a bug is coming from.',
+    targetPlaceholder: 'e.g. ContrastError / CyclicTokenError in build step',
   },
   {
     value: 'security_analysis',
-    label: 'Security Analysis',
-    description: 'Run static scans and evidence-grounded security review on sensitive modules.',
-    targetPlaceholder: 'e.g. auth, file upload, or target directory prefix',
+    label: 'Security Review',
+    description: 'Scan for common security risks and unsafe patterns in your code.',
+    targetPlaceholder: 'e.g. auth, file upload, or a folder name',
   },
   {
     value: 'code_understanding',
-    label: 'Feature / API Flow Understanding',
-    description: 'Explain end-to-end execution flow across modules, routes, and schemas.',
-    targetPlaceholder: 'e.g. token compilation pipeline from CLI entry to config output',
+    label: 'Explain How a Feature Works',
+    description: 'Trace how a feature, endpoint, or module runs step by step.',
+    targetPlaceholder: 'e.g. login flow or token compilation pipeline',
   },
 ];
 
@@ -131,14 +131,14 @@ export function AnalysisView({ repo, onInspectEvidence, onGoToRepoTab }: Analysi
       <div className="p-gutter-xl max-w-3xl mx-auto w-full">
         <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
           <h2 className="font-headline text-headline-md text-on-surface">
-            Select or ingest a repository first
+            Add or select a repository first
           </h2>
           <button
             type="button"
             onClick={onGoToRepoTab}
             className="px-gutter-lg py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors"
           >
-            Go to Repo Status &amp; Ingest
+            Add a Repository
           </button>
         </div>
       </div>
@@ -154,7 +154,7 @@ export function AnalysisView({ repo, onInspectEvidence, onGoToRepoTab }: Analysi
             <SearchCode className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
             <div>
               <h2 className="font-headline text-headline-md text-on-surface">
-                Structured Repository Analysis
+                Code Analysis
               </h2>
               <p className="font-body text-body-sm text-on-surface-muted">
                 {activeOption.description}
@@ -204,7 +204,7 @@ export function AnalysisView({ repo, onInspectEvidence, onGoToRepoTab }: Analysi
               >
                 {ANALYSIS_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label} ({opt.value})
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -277,7 +277,7 @@ export function AnalysisView({ repo, onInspectEvidence, onGoToRepoTab }: Analysi
                   <span className="inline-flex items-center justify-center w-7 h-7 rounded bg-secondary text-on-secondary">
                     <Sparkles className="w-4 h-4" aria-hidden="true" />
                   </span>
-                  <h3 className="font-title text-title-md text-on-surface">Analysis Summary</h3>
+                  <h3 className="font-title text-title-md text-on-surface">Summary</h3>
                   <ResponseStatusBadge status={result.status} />
                   <InvestigationTypeBadge type={result.analysis_type} />
                 </div>
@@ -294,7 +294,7 @@ export function AnalysisView({ repo, onInspectEvidence, onGoToRepoTab }: Analysi
                   }
                   className="font-label text-label-sm text-primary hover:underline"
                 >
-                  Inspect {result.citations.length} Citations &amp; Trace
+                  View {result.citations.length} Sources
                 </button>
               </div>
 
@@ -332,13 +332,13 @@ export function AnalysisView({ repo, onInspectEvidence, onGoToRepoTab }: Analysi
                   Findings ({result.findings.length})
                 </h3>
                 <span className="font-mono text-mono-sm text-on-surface-muted">
-                  Click any citation pill to inspect source evidence
+                  Click any tag to open the file
                 </span>
               </div>
 
               {result.findings.length === 0 ? (
                 <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg font-body text-body-sm text-on-surface-muted">
-                  No discrete findings reported for this target.
+                  No specific issues found.
                 </div>
               ) : (
                 result.findings.map((finding, idx) => (

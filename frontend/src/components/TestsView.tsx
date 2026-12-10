@@ -98,14 +98,14 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
       <div className="p-gutter-xl max-w-3xl mx-auto w-full">
         <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
           <h2 className="font-headline text-headline-md text-on-surface">
-            Select or ingest a repository first
+            Add or select a repository first
           </h2>
           <button
             type="button"
             onClick={onGoToRepoTab}
             className="px-gutter-lg py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors"
           >
-            Go to Repo Status &amp; Ingest
+            Add a Repository
           </button>
         </div>
       </div>
@@ -121,11 +121,11 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
             <FlaskConical className="w-5 h-5 text-secondary shrink-0" aria-hidden="true" />
             <div>
               <h2 className="font-headline text-headline-md text-on-surface">
-                Unit Test Suggestion Generator
+                Generate Unit Tests
               </h2>
               <p className="font-body text-body-sm text-on-surface-muted">
-                Generate grounded unit test drafts for any indexed file or symbol. Drafts are never
-                executed automatically.
+                Create draft unit tests for any file or function. Tests are shown for review and are
+                not run automatically.
               </p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
             <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md">
               <div className="md:col-span-7 flex flex-col gap-1">
                 <label htmlFor="tests-target-path" className="font-label text-label-sm text-on-surface">
-                  Target File Path <span className="text-error">*</span>
+                  File Path <span className="text-error">*</span>
                 </label>
                 <input
                   id="tests-target-path"
@@ -174,7 +174,7 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
 
               <div className="md:col-span-5 flex flex-col gap-1">
                 <label htmlFor="tests-symbol" className="font-label text-label-sm text-on-surface">
-                  Symbol Name <span className="text-on-surface-muted font-normal">(optional)</span>
+                  Function or Class <span className="text-on-surface-muted font-normal">(optional)</span>
                 </label>
                 <input
                   id="tests-symbol"
@@ -211,7 +211,7 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
 
               <div className="md:col-span-7 flex flex-col gap-1">
                 <label htmlFor="tests-notes" className="font-label text-label-sm text-on-surface">
-                  Focus Notes <span className="text-on-surface-muted font-normal">(optional)</span>
+                  What to Focus On <span className="text-on-surface-muted font-normal">(optional)</span>
                 </label>
                 <input
                   id="tests-notes"
@@ -265,7 +265,7 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-title text-title-md text-on-surface">
-                    Target Behavior Explanation
+                    What This Code Does
                   </h3>
                   <ResponseStatusBadge status={result.status} />
                   <span className="px-2 py-0.5 rounded-full bg-secondary-tint text-on-secondary-tint border border-secondary/20 font-mono text-[11px]">
@@ -287,7 +287,7 @@ export function TestsView({ repo, onInspectEvidence, onGoToRepoTab }: TestsViewP
                     className="inline-flex items-center gap-1 font-label text-label-sm text-primary hover:underline"
                   >
                     <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Inspect {result.citations.length} Citations</span>
+                    <span>View {result.citations.length} Sources</span>
                   </button>
                 )}
               </div>

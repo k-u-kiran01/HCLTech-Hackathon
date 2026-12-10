@@ -10,17 +10,17 @@ const INGESTION_STYLES: Record<IngestionStatus, { bg: string; dot: string; label
   QUEUED: {
     bg: 'bg-surface-container text-on-surface border-outline-variant',
     dot: 'bg-outline',
-    label: 'Queued',
+    label: 'Waiting',
   },
   ACQUIRING: {
     bg: 'bg-tertiary-container text-on-tertiary-container border-tertiary/20',
     dot: 'bg-tertiary',
-    label: 'Acquiring',
+    label: 'Downloading',
   },
   PREPROCESSING: {
     bg: 'bg-tertiary-container text-on-tertiary-container border-tertiary/20',
     dot: 'bg-tertiary',
-    label: 'Preprocessing',
+    label: 'Reading files',
   },
   INDEXING: {
     bg: 'bg-primary-tint text-on-primary-tint border-primary/20',
@@ -30,12 +30,12 @@ const INGESTION_STYLES: Record<IngestionStatus, { bg: string; dot: string; label
   READY: {
     bg: 'bg-secondary-tint text-on-secondary-tint border-secondary/20',
     dot: 'bg-secondary',
-    label: 'Indexed',
+    label: 'Ready',
   },
   PARTIAL_READY: {
     bg: 'bg-primary-tint text-on-primary-tint border-primary/20',
     dot: 'bg-primary',
-    label: 'Partial Ready',
+    label: 'Partially Ready',
   },
   FAILED: {
     bg: 'bg-error-container text-on-error-container border-error/25',
@@ -72,20 +72,36 @@ const RESPONSE_STATUS_STYLES: Record<ResponseStatus, string> = {
   NEEDS_CLARIFICATION: 'bg-tertiary-container text-on-tertiary-container border-tertiary/25',
 };
 
+const RESPONSE_STATUS_LABELS: Record<ResponseStatus, string> = {
+  COMPLETE: 'Complete',
+  PARTIAL: 'Partial Answer',
+  ABSTAINED: 'Not Enough Info',
+  NEEDS_CLARIFICATION: 'Needs Clarification',
+};
+
 export function ResponseStatusBadge({ status }: { status: ResponseStatus }) {
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-full border font-label text-label-sm ${RESPONSE_STATUS_STYLES[status]}`}
     >
-      {status.replace(/_/g, ' ')}
+      {RESPONSE_STATUS_LABELS[status]}
     </span>
   );
 }
 
+const INVESTIGATION_LABELS: Record<InvestigationType, string> = {
+  code_understanding: 'Code Walkthrough',
+  impact_analysis: 'Change Impact',
+  root_cause_analysis: 'Bug Diagnosis',
+  security_analysis: 'Security Check',
+  test_generation: 'Test Ideas',
+  multimodal_analysis: 'Diagram & Code Check',
+};
+
 export function InvestigationTypeBadge({ type }: { type: InvestigationType }) {
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-outline-variant bg-surface-container text-on-surface-muted font-mono text-mono-sm">
-      {type.replace(/_/g, ' ')}
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-outline-variant bg-surface-container text-on-surface-muted font-label text-label-sm">
+      {INVESTIGATION_LABELS[type]}
     </span>
   );
 }

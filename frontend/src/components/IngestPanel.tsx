@@ -75,7 +75,7 @@ export function IngestPanel({ onIngested }: IngestPanelProps) {
       if (err instanceof ApiError) {
         setError(err.detail);
       } else {
-        setError('Repository ingestion failed.');
+        setError('Could not add repository. Please try again.');
       }
     } finally {
       setSubmitting(false);
@@ -86,10 +86,9 @@ export function IngestPanel({ onIngested }: IngestPanelProps) {
     <section className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
       <div className="flex flex-wrap items-center justify-between gap-gutter-md">
         <div>
-          <h2 className="font-headline text-headline-md text-on-surface">Ingest Repository</h2>
+          <h2 className="font-headline text-headline-md text-on-surface">Add a Repository</h2>
           <p className="font-body text-body-sm text-on-surface-muted">
-            Acquire a public GitHub repository or upload a snapshot .zip archive for multimodal
-            indexing.
+            Paste a public GitHub link or upload a .zip folder to start exploring it.
           </p>
         </div>
 
@@ -205,12 +204,12 @@ export function IngestPanel({ onIngested }: IngestPanelProps) {
                 </span>
                 <div className="min-w-0">
                   <div className="font-label text-label-lg text-on-surface truncate">
-                    {zipFile ? zipFile.name : 'Choose a .zip repository snapshot'}
+                    {zipFile ? zipFile.name : 'Choose a .zip file'}
                   </div>
                   <div className="font-body text-body-sm text-on-surface-muted">
                     {zipFile
                       ? `${(zipFile.size / (1024 * 1024)).toFixed(2)} MB selected`
-                      : 'Validated for size, file count, symlinks, and path traversal before extraction'}
+                      : 'Upload a zipped project folder to analyze its code, docs, and diagrams'}
                   </div>
                 </div>
               </div>
@@ -252,8 +251,8 @@ export function IngestPanel({ onIngested }: IngestPanelProps) {
               htmlFor="ingest-include-paths"
               className="font-label text-label-sm text-on-surface"
             >
-              Include Paths{' '}
-              <span className="text-on-surface-muted font-normal">(comma-separated prefixes)</span>
+              Only Scan Folders{' '}
+              <span className="text-on-surface-muted font-normal">(optional, comma-separated)</span>
             </label>
             <input
               id="ingest-include-paths"
@@ -274,7 +273,7 @@ export function IngestPanel({ onIngested }: IngestPanelProps) {
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Queueing...</span>
+                  <span>Starting...</span>
                 </>
               ) : (
                 <span>Analyze Repo</span>

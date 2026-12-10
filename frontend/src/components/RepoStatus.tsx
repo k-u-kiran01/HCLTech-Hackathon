@@ -64,8 +64,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
       <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl text-center">
         <p className="font-title text-title-md text-on-surface">No repository selected</p>
         <p className="font-body text-body-sm text-on-surface-muted mt-1">
-          Ingest a GitHub URL or ZIP archive above to monitor preprocessing, indexing, and health
-          readiness.
+          Add a GitHub link or upload a .zip folder above to scan your project.
         </p>
       </div>
     );
@@ -89,11 +88,11 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
 
   const indexFlags = health
     ? [
-        { label: 'Vector Index', ready: health.indexes.vector_index },
-        { label: 'BM25 Index', ready: health.indexes.bm25_index },
-        { label: 'Code Graph', ready: health.indexes.code_graph },
-        { label: 'Cross-Modal Links', ready: health.indexes.cross_modal_links },
-        { label: 'Evidence Store', ready: health.indexes.evidence_store },
+        { label: 'Smart Search', ready: health.indexes.vector_index },
+        { label: 'Keyword Search', ready: health.indexes.bm25_index },
+        { label: 'Code Map', ready: health.indexes.code_graph },
+        { label: 'Doc & Diagram Links', ready: health.indexes.cross_modal_links },
+        { label: 'File Index', ready: health.indexes.evidence_store },
       ]
     : [];
 
@@ -111,7 +110,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
               {!isTerminal && (
                 <span className="inline-flex items-center gap-1 font-mono text-mono-sm text-on-surface-muted">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" aria-hidden="true" />
-                  Polling every 2.5s
+                  Updating...
                 </span>
               )}
             </div>
@@ -172,41 +171,43 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
         {/* KPI Cards matching Stitch Quality Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
           <div className="bg-surface-container-low border border-outline-variant rounded-md p-gutter-md flex flex-col gap-0.5">
-            <span className="font-label text-label-sm text-on-surface-muted">Parser Coverage</span>
+            <span className="font-label text-label-sm text-on-surface-muted">Files Read</span>
             <span className="font-headline text-headline-lg text-secondary tabular-nums">
               {health ? `${(health.parser_coverage_ratio * 100).toFixed(1)}%` : '—'}
             </span>
             <span className="font-body text-body-sm text-on-surface-muted">
-              {repo.total_files} discovered files
+              {repo.total_files} files found
             </span>
           </div>
           <div className="bg-surface-container-low border border-outline-variant rounded-md p-gutter-md flex flex-col gap-0.5">
             <span className="font-label text-label-sm text-on-surface-muted">
-              Evidence Objects
+              Indexed Sections
             </span>
             <span className="font-headline text-headline-lg text-on-surface tabular-nums">
               {health ? health.total_evidence_objects : '—'}
             </span>
-            <span className="font-body text-body-sm text-on-surface-muted">Indexed chunks</span>
+            <span className="font-body text-body-sm text-on-surface-muted">Searchable parts</span>
           </div>
           <div className="bg-surface-container-low border border-outline-variant rounded-md p-gutter-md flex flex-col gap-0.5">
-            <span className="font-label text-label-sm text-on-surface-muted">Symbols</span>
+            <span className="font-label text-label-sm text-on-surface-muted">
+              Functions &amp; Classes
+            </span>
             <span className="font-headline text-headline-lg text-on-surface tabular-nums">
               {health ? health.total_symbols : '—'}
             </span>
             <span className="font-body text-body-sm text-on-surface-muted">
-              {health ? `${health.total_graph_edges} graph edges` : 'Pending graph'}
+              {health ? `${health.total_graph_edges} connections` : 'Scanning...'}
             </span>
           </div>
           <div className="bg-surface-container-low border border-outline-variant rounded-md p-gutter-md flex flex-col gap-0.5">
             <span className="font-label text-label-sm text-on-surface-muted">
-              Cross-Modal Links
+              Doc &amp; Image Links
             </span>
             <span className="font-headline text-headline-lg text-primary tabular-nums">
               {health ? health.total_cross_modal_links : '—'}
             </span>
             <span className="font-body text-body-sm text-on-surface-muted">
-              Visual/doc to code
+              Matched to code
             </span>
           </div>
         </div>
@@ -216,7 +217,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
       {health && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
           <article className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
-            <h3 className="font-title text-title-md text-on-surface">Modality Availability</h3>
+            <h3 className="font-title text-title-md text-on-surface">Content Types Found</h3>
             <div className="flex flex-wrap gap-gutter-sm">
               {modalityFlags.map((flag) => (
                 <span
@@ -239,7 +240,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
           </article>
 
           <article className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
-            <h3 className="font-title text-title-md text-on-surface">Index Readiness</h3>
+            <h3 className="font-title text-title-md text-on-surface">Search Features</h3>
             <div className="flex flex-wrap gap-gutter-sm">
               {indexFlags.map((flag) => (
                 <span
@@ -266,7 +267,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
       {/* Category Counts */}
       {categoryEntries.length > 0 && (
         <article className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
-          <h3 className="font-title text-title-md text-on-surface">File Category Breakdown</h3>
+          <h3 className="font-title text-title-md text-on-surface">Files by Type</h3>
           <div className="flex flex-wrap gap-gutter-sm">
             {categoryEntries.map(([category, count]) => (
               <div
@@ -288,7 +289,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
         <article className="bg-primary-tint/50 border border-primary/25 rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
           <div className="flex items-center gap-2 text-on-primary-tint">
             <AlertTriangle className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-            <h3 className="font-title text-title-md">Ingestion Limitations</h3>
+            <h3 className="font-title text-title-md">Scan Notes</h3>
           </div>
           <ul className="list-disc pl-5 flex flex-col gap-1 font-body text-body-sm text-on-primary-tint">
             {health.limitations.map((item, idx) => (
@@ -304,7 +305,7 @@ export function RepoStatus({ repo, onStatusUpdated }: RepoStatusProps) {
           <div className="px-gutter-lg py-gutter-md bg-surface-container-low border-b border-outline-variant flex items-center justify-between">
             <div>
               <h3 className="font-title text-title-md text-on-surface">
-                Failed / Fallback Files ({failedFiles.length})
+                Skipped or Partial Files ({failedFiles.length})
               </h3>
               {failedFiles.length > MAX_FAILED_FILES_SHOWN && (
                 <p className="font-body text-body-sm text-on-surface-muted">

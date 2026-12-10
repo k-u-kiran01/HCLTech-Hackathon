@@ -10,7 +10,6 @@ import {
   Mail,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   User,
 } from 'lucide-react';
 import { ApiError, IS_MOCK_MODE, apiClient } from '../api/client';
@@ -135,23 +134,13 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
             <span className="font-headline text-headline-md text-on-surface tracking-tight">
               codeSense
             </span>
-            <span className="hidden sm:inline-block h-4 w-px bg-outline-variant mx-1" />
-            <span className="hidden sm:inline font-mono text-mono-sm text-on-surface-muted">
-              Multimodal Agentic RAG
-            </span>
           </div>
 
-          <div className="flex items-center gap-gutter-sm">
-            {IS_MOCK_MODE && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-tint text-on-primary-tint border border-primary/20 font-label text-label-sm">
-                Mock API Active
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-secondary-tint text-on-secondary-tint border border-secondary/20 font-label text-label-sm">
-              <span className="w-2 h-2 rounded-full bg-secondary" />
-              Evidence-Grounded
+          {IS_MOCK_MODE && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-tint text-on-primary-tint border border-primary/20 font-label text-label-sm">
+              Demo Mode
             </span>
-          </div>
+          )}
         </div>
       </header>
 
@@ -161,17 +150,12 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
           {/* Left Context & Evaluator Demo Info */}
           <section className="lg:col-span-6 flex flex-col gap-gutter-lg pt-2">
             <div className="flex flex-col gap-gutter-sm">
-              <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-0.5 rounded-full bg-primary-tint text-on-primary-tint border border-primary/20 font-label text-label-sm">
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                Repository Intelligence Workspace
-              </span>
               <h1 className="font-display text-display-lg text-on-surface tracking-tight">
-                Inspect code, diagrams, and evidence in one workspace.
+                Understand any codebase in minutes.
               </h1>
               <p className="font-body text-body-lg text-on-surface-muted">
-                Ingest any GitHub repository or ZIP archive, run grounded cross-modal
-                investigations, and verify every citation directly against source lines and visual
-                artifacts.
+                Connect a GitHub repository or upload a ZIP folder, ask questions about how the
+                project works, and jump straight to the exact lines of code or diagrams.
               </p>
             </div>
 
@@ -180,19 +164,20 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
               <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-1">
                 <div className="flex items-center gap-2 text-secondary font-title text-title-md">
                   <FileSearch className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Clickable Citations</span>
+                  <span>Jump to Exact Code</span>
                 </div>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  Every [E#] tag opens exact source lines or rendered diagrams with full tool trace.
+                  Click any reference in an answer to open the exact file lines or diagram side by
+                  side.
                 </p>
               </div>
               <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-1">
                 <div className="flex items-center gap-2 text-primary font-title text-title-md">
                   <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Verified &amp; Scoped</span>
+                  <span>Safe &amp; Private</span>
                 </div>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  Per-user isolated repositories, read-only tools, and claim-verified responses.
+                  Read-only access to your projects — code is never modified or executed.
                 </p>
               </div>
             </div>
@@ -203,7 +188,7 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
                 <div className="flex items-center gap-2">
                   <KeyRound className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
                   <h2 className="font-title text-title-md text-on-secondary-tint">
-                    Evaluator Sample Credentials
+                    Demo Account Credentials
                   </h2>
                 </div>
                 <button
@@ -216,7 +201,7 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
                 </button>
               </div>
               <p className="font-body text-body-sm text-on-secondary-tint/90">
-                Pre-filled below for immediate demo sign-in during evaluation:
+                Pre-filled on the right so you can sign in right away:
               </p>
               <dl className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm bg-surface-container-lowest border border-outline-variant rounded p-gutter-sm font-mono text-mono-sm">
                 <div>
@@ -247,12 +232,12 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
             <div className="flex items-center justify-between gap-gutter-md">
               <div>
                 <h2 className="font-headline text-headline-md text-on-surface">
-                  {mode === 'login' ? 'Sign in to codeSense' : 'Create evaluator account'}
+                  {mode === 'login' ? 'Sign in to codeSense' : 'Create an account'}
                 </h2>
                 <p className="font-body text-body-sm text-on-surface-muted mt-0.5">
                   {mode === 'login'
-                    ? 'Use the prefilled credentials or enter your account.'
-                    : 'Register a new workspace account (8–72 char password).'}
+                    ? 'Use the pre-filled demo account or enter your own details.'
+                    : 'Choose a username, email, and password to get started.'}
                 </p>
               </div>
             </div>
@@ -455,7 +440,7 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
                       </button>
                     </div>
                     <span className="font-body text-body-sm text-on-surface-muted">
-                      8–72 characters (bcrypt compatible).
+                      Must be 8 to 72 characters.
                     </span>
                   </div>
                 </>
@@ -471,8 +456,8 @@ export function AuthPage({ onAuthenticated, sessionNotice }: AuthPageProps) {
                     ? 'Signing in...'
                     : 'Creating account...'
                   : mode === 'login'
-                    ? 'Sign In to Workspace'
-                    : 'Create Account & Continue'}
+                    ? 'Sign In'
+                    : 'Create Account'}
               </button>
             </form>
           </section>

@@ -60,9 +60,9 @@ interface ChatViewProps {
 }
 
 const SUGGESTED_PROMPTS = [
-  'How does the architecture diagram compare to the actual code implementation?',
-  'Trace the main request lifecycle and cite exact file paths and line ranges',
-  'Identify any security risks or unhandled error paths in the core modules',
+  'How does the architecture diagram match the actual code?',
+  'Walk me through the main request flow with file references',
+  'Are there any security risks or missing error checks?',
 ];
 
 export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewProps) {
@@ -275,18 +275,17 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
       <div className="p-gutter-xl max-w-3xl mx-auto w-full">
         <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
           <h2 className="font-headline text-headline-md text-on-surface">
-            Ingest a repository to start chatting
+            Add a repository to start chatting
           </h2>
           <p className="font-body text-body-md text-on-surface-muted max-w-md">
-            Add a GitHub URL or ZIP archive first so codeSense can build its code graph, vector
-            index, and cross-modal evidence store.
+            Connect a GitHub link or upload a .zip folder first so codeSense can read your project.
           </p>
           <button
             type="button"
             onClick={onGoToRepoTab}
             className="px-gutter-lg py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors"
           >
-            Go to Repo Status &amp; Ingest
+            Add a Repository
           </button>
         </div>
       </div>
@@ -340,9 +339,9 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                 <span>
-                  Repository <strong>{repo.name}</strong> is currently{' '}
-                  <code className="font-mono">{repo.status}</code>. Chat becomes available once
-                  status reaches <code>READY</code> or <code>PARTIAL_READY</code>.
+                  <strong>{repo.name}</strong> is still loading (
+                  <code className="font-mono">{repo.status}</code>). Chat will unlock as soon as it
+                  finishes.
                 </span>
               </div>
               <button
@@ -376,9 +375,9 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
                 </h2>
               </div>
               <p className="font-body text-body-md text-on-surface-muted">
-                Every claim is verified against indexed code, documentation, diagrams, PDFs, and
-                logs. Click any inline <span className="font-mono text-secondary">[E#]</span> tag to
-                inspect the original file lines or image.
+                Ask how features work, trace bugs, or check if diagrams match the code. Click any{' '}
+                <span className="font-mono text-secondary">[E#]</span> tag to view the exact file
+                lines or image on the right.
               </p>
             </div>
           ) : (
@@ -410,14 +409,14 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
                         <Sparkles className="w-4 h-4" aria-hidden="true" />
                       </span>
                       <span className="font-title text-title-md text-on-surface">
-                        codeSense Analysis
+                        codeSense
                       </span>
                       {msg.status && <ResponseStatusBadge status={msg.status} />}
                       {msg.investigationType && (
                         <InvestigationTypeBadge type={msg.investigationType} />
                       )}
                       <span className="font-mono text-mono-sm text-on-surface-muted tabular-nums">
-                        • {msg.citations.length} citations
+                        • {msg.citations.length} sources
                       </span>
                     </div>
 
@@ -434,7 +433,7 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
                         }
                         className="font-label text-label-sm text-primary hover:underline"
                       >
-                        Inspect Evidence &amp; Trace
+                        View Sources
                       </button>
                     )}
                   </div>
@@ -514,7 +513,7 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
                       <div className="rounded bg-primary-tint/50 border border-primary/25 p-gutter-md flex flex-col gap-1">
                         <div className="flex items-center gap-1.5 font-label text-label-sm text-on-primary-tint uppercase">
                           <AlertTriangle className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                          <span>Limitations</span>
+                          <span>Notes</span>
                         </div>
                         <ul className="list-disc pl-5 font-body text-body-sm text-on-primary-tint">
                           {msg.limitations.map((lim, i) => (
@@ -529,7 +528,7 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
                       <div className="rounded bg-surface-container-low border border-outline-variant p-gutter-md flex flex-col gap-1">
                         <div className="flex items-center gap-1.5 font-label text-label-sm text-on-surface-muted uppercase">
                           <ShieldAlert className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                          <span>Unsupported Claims Removed by Verifier</span>
+                          <span>Details Left Out (Not Confirmed in Files)</span>
                         </div>
                         <ul className="list-disc pl-5 font-body text-body-sm text-on-surface-muted">
                           {msg.unsupportedClaimsRemoved.map((claim, i) => (
@@ -593,7 +592,7 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
           {sending && (
             <div className="flex items-center gap-2 text-on-surface-muted font-body text-body-sm">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span>Investigating repository evidence and verifying citations...</span>
+              <span>Searching your repository and writing an answer...</span>
             </div>
           )}
         </div>
@@ -632,8 +631,8 @@ export function ChatView({ repo, onInspectEvidence, onGoToRepoTab }: ChatViewPro
               disabled={!isRepoQueryable || sending}
               placeholder={
                 isRepoQueryable
-                  ? 'Ask about architecture, cross-modal diagrams, line references, or security...'
-                  : 'Waiting for repository indexing to finish...'
+                  ? 'Ask a question about this repository...'
+                  : 'Waiting for repository to finish loading...'
               }
               aria-label="Ask a question about the repository"
               className="flex-1 bg-transparent border-0 p-1 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:outline-none disabled:opacity-60"

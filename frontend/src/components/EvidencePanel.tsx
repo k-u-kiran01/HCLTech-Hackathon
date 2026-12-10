@@ -132,7 +132,7 @@ export function EvidencePanel({
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) return;
         setArtifactError(
-          err instanceof Error ? err.message : 'Unable to load source artifact preview.',
+          err instanceof Error ? err.message : 'Could not load file preview.',
         );
       } finally {
         if (!cancelled) {
@@ -158,13 +158,13 @@ export function EvidencePanel({
         <div className="flex items-center gap-2 min-w-0">
           <FileSearch className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
           <span className="font-title text-title-md text-on-surface truncate">
-            Evidence Inspector
+            Source Viewer
           </span>
         </div>
 
         <div
           role="tablist"
-          aria-label="Evidence inspector views"
+          aria-label="Source viewer tabs"
           className="inline-flex items-center p-1 rounded bg-surface-container border border-outline-variant gap-1"
         >
           <button
@@ -178,7 +178,7 @@ export function EvidencePanel({
                 : 'text-on-surface-muted hover:text-on-surface'
             }`}
           >
-            Citations ({citations.length})
+            Sources ({citations.length})
           </button>
           <button
             type="button"
@@ -191,7 +191,7 @@ export function EvidencePanel({
                 : 'text-on-surface-muted hover:text-on-surface'
             }`}
           >
-            Trace ({toolTrace.length})
+            Steps ({toolTrace.length})
           </button>
         </div>
       </div>
@@ -204,11 +204,11 @@ export function EvidencePanel({
               <span className="inline-flex items-center justify-center w-10 h-10 rounded bg-surface-container text-on-surface-muted">
                 <FileSearch className="w-5 h-5" aria-hidden="true" />
               </span>
-              <p className="font-title text-title-md text-on-surface">No citations selected</p>
+              <p className="font-title text-title-md text-on-surface">No source selected</p>
               <p className="font-body text-body-sm text-on-surface-muted max-w-xs">
                 Ask a question, run an analysis, or generate tests — then click any{' '}
-                <span className="font-mono text-secondary">[E#]</span> citation pill to inspect the
-                exact source lines or visual diagram.
+                <span className="font-mono text-secondary">[E#]</span> tag to view the matching file
+                lines or image here.
               </p>
             </div>
           ) : (
@@ -217,10 +217,10 @@ export function EvidencePanel({
               <div className="p-gutter-md border-b border-outline-variant bg-surface-container-low flex flex-col gap-gutter-xs max-h-64 overflow-y-auto">
                 <div className="flex items-center justify-between px-1 mb-1">
                   <span className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted">
-                    Verified Evidence ({citations.length})
+                    Referenced Files ({citations.length})
                   </span>
                   <span className="font-mono text-mono-sm text-on-surface-muted">
-                    Click to inspect
+                    Click to open
                   </span>
                 </div>
 
@@ -337,21 +337,21 @@ export function EvidencePanel({
                     {loadingArtifact ? (
                       <div className="flex items-center justify-center gap-2 py-10 text-on-surface-muted font-body text-body-sm">
                         <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                        <span>Loading evidence artifact...</span>
+                        <span>Loading file...</span>
                       </div>
                     ) : imageBlobUrl ? (
                       <div className="flex flex-col gap-gutter-md">
                         <div className="rounded border border-outline-variant bg-surface-container-low p-gutter-sm overflow-auto">
                           <img
                             src={imageBlobUrl}
-                            alt={`Evidence ${selectedCitation.citation_id}: ${selectedCitation.file_path}`}
+                            alt={`Source ${selectedCitation.citation_id}: ${selectedCitation.file_path}`}
                             className="max-w-full h-auto rounded mx-auto block"
                           />
                         </div>
                         {selectedCitation.snippet && (
                           <div className="rounded bg-surface-container-low border border-outline-variant p-gutter-md">
                             <div className="font-label text-label-sm text-on-surface-muted uppercase mb-1">
-                              Extracted Visual / OCR Context
+                              Details from Image
                             </div>
                             <p className="font-body text-body-sm text-on-surface whitespace-pre-wrap">
                               {selectedCitation.snippet}
@@ -372,7 +372,7 @@ export function EvidencePanel({
                         </div>
                         <div className="rounded bg-surface-container-low border border-outline-variant p-gutter-md">
                           <div className="font-label text-label-sm text-on-surface-muted uppercase mb-1.5">
-                            Cited Verbatim Excerpt
+                            Matching Excerpt
                           </div>
                           <p className="font-body text-body-md text-on-surface whitespace-pre-wrap">
                             {selectedCitation.snippet || 'No excerpt text available.'}
@@ -383,10 +383,10 @@ export function EvidencePanel({
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between text-on-surface-muted font-mono text-[11px] px-1 pb-1">
                           <span>
-                            Showing L{artifactText.start_line}–L{artifactText.end_line} of{' '}
-                            {artifactText.total_lines} lines
+                            Lines {artifactText.start_line}–{artifactText.end_line} of{' '}
+                            {artifactText.total_lines}
                           </span>
-                          <span>±{CONTEXT_LINES} lines context</span>
+                          <span>±{CONTEXT_LINES} lines around match</span>
                         </div>
                         <div className="font-mono text-mono-sm overflow-x-auto flex flex-col gap-0.5">
                           {artifactText.content.split('\n').map((line, idx) => {
@@ -420,12 +420,12 @@ export function EvidencePanel({
                           <div className="flex items-start gap-2 px-gutter-md py-gutter-sm rounded bg-primary-tint/50 border border-primary/25 text-on-primary-tint font-body text-body-sm">
                             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-primary" />
                             <span>
-                              {artifactError} — displaying verified citation snippet instead.
+                              {artifactError} — showing saved excerpt instead.
                             </span>
                           </div>
                         )}
                         <pre className="p-gutter-md rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface overflow-x-auto whitespace-pre-wrap">
-                          {selectedCitation.snippet || 'No verbatim snippet recorded.'}
+                          {selectedCitation.snippet || 'No excerpt available.'}
                         </pre>
                       </div>
                     )}
@@ -442,12 +442,12 @@ export function EvidencePanel({
             <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
               <div className="flex items-center gap-1.5 font-title text-title-md text-on-surface">
                 <Cpu className="w-4 h-4 text-primary" aria-hidden="true" />
-                <span>Budget Usage</span>
+                <span>Run Summary</span>
               </div>
               <div className="grid grid-cols-3 gap-gutter-sm font-mono text-mono-sm">
                 <div className="p-2 rounded bg-surface-container-low border border-outline-variant">
                   <div className="font-label text-[10px] uppercase text-on-surface-muted">
-                    Iterations
+                    Rounds
                   </div>
                   <div className="text-on-surface font-semibold tabular-nums">
                     {budgetUsage.iterations_used}
@@ -455,7 +455,7 @@ export function EvidencePanel({
                 </div>
                 <div className="p-2 rounded bg-surface-container-low border border-outline-variant">
                   <div className="font-label text-[10px] uppercase text-on-surface-muted">
-                    Tool Calls
+                    Lookups
                   </div>
                   <div className="text-on-surface font-semibold tabular-nums">
                     {budgetUsage.tool_calls_used}
@@ -463,7 +463,7 @@ export function EvidencePanel({
                 </div>
                 <div className="p-2 rounded bg-surface-container-low border border-outline-variant">
                   <div className="font-label text-[10px] uppercase text-on-surface-muted">
-                    Latency
+                    Time
                   </div>
                   <div className="text-on-surface font-semibold tabular-nums">
                     {Math.round(budgetUsage.latency_ms)} ms
@@ -471,7 +471,7 @@ export function EvidencePanel({
                 </div>
                 <div className="p-2 rounded bg-surface-container-low border border-outline-variant">
                   <div className="font-label text-[10px] uppercase text-on-surface-muted">
-                    Input Tok
+                    Input
                   </div>
                   <div className="text-on-surface tabular-nums">
                     {budgetUsage.input_tokens.toLocaleString()}
@@ -479,7 +479,7 @@ export function EvidencePanel({
                 </div>
                 <div className="p-2 rounded bg-surface-container-low border border-outline-variant">
                   <div className="font-label text-[10px] uppercase text-on-surface-muted">
-                    Output Tok
+                    Output
                   </div>
                   <div className="text-on-surface tabular-nums">
                     {budgetUsage.output_tokens.toLocaleString()}
@@ -487,7 +487,7 @@ export function EvidencePanel({
                 </div>
                 <div className="p-2 rounded bg-surface-container-low border border-outline-variant">
                   <div className="font-label text-[10px] uppercase text-on-surface-muted">
-                    Thinking
+                    Reasoning
                   </div>
                   <div className="text-on-surface tabular-nums">
                     {budgetUsage.thinking_tokens.toLocaleString()}
@@ -499,7 +499,7 @@ export function EvidencePanel({
 
           {toolTrace.length === 0 ? (
             <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl text-center font-body text-body-sm text-on-surface-muted">
-              No tool execution trace for the current response.
+              No lookup steps recorded for this response.
             </div>
           ) : (
             <div className="bg-surface-container-lowest border border-outline-variant rounded-md overflow-hidden">
