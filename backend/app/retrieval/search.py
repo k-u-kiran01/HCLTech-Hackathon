@@ -15,6 +15,7 @@ import numpy as np
 from app.config import settings
 from app.core.gemini_client import GeminiCallError, gemini_client
 from app.core.text import code_tokenize
+from app.retrieval.fusion import reciprocal_rank_fusion
 from app.retrieval.repo_loader import RepoIndexBundle
 from app.schemas.evidence import EvidenceObject, Modality
 
@@ -104,22 +105,6 @@ def bm25_search(
     return results
 
 
-def _rrf_combine(
-    ranked_lists: list[list[tuple[EvidenceObject, float]]],
-    rrf_k: int,
-    top_k: int,
-) -> list[tuple[EvidenceObject, float]]:
-    scores: dict[str, float] = {}
-    objects: dict[str, EvidenceObject] = {}
-    for ranked in ranked_lists:
-        for rank, (ev, _raw_score) in enumerate(ranked, start=1):
-            objects[ev.evidence_id] = ev
-            scores[ev.evidence_id] = scores.get(ev.evidence_id, 0.0) + (1.0 / (rrf_k + rank))
-
-    merged = sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))
-    return [(objects[eid], score) for eid, score in merged[:top_k]]
-
-
 def hybrid_search(
     bundle: RepoIndexBundle,
     query: str,
@@ -155,4 +140,4 @@ def hybrid_search(
     if not lists_to_fuse:
         return []
 
-    return _rrf_combine(lists_to_fuse, rrf_k=settings.retrieval_rrf_k, top_k=top_k)
+    return reciprocal_rank_fusion(lists_to_fuse, k=settings.retrieval_rrf_k)[:top_k]
