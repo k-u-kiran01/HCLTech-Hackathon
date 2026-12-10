@@ -131,6 +131,9 @@ def offline() -> None:
         required = {("POST", "/api/repository/ingest"), ("GET", "/api/repository/{repo_id}/status"),
                     ("POST", "/api/chat"), ("POST", "/api/analyze"), ("POST", "/api/generate-tests")}
         present = {(m, r.path) for r in app.routes for m in getattr(r, "methods", set())}
+        for path, ops in app.openapi().get("paths", {}).items():
+            for method in ops:
+                present.add((method.upper(), path))
         missing = required - present
         assert not missing, f"missing routes {missing}"
         with TestClient(app) as client:

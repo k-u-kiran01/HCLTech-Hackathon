@@ -58,12 +58,14 @@ class Settings(BaseSettings):
     gemini_vision_model: str = "gemini-4-hydrogen"
     gemini_vision_thinking_level: ThinkingLevel = "LOW"
     gemini_verifier_thinking_level: ThinkingLevel = "LOW"
-    gemini_embedding_model: str = "gemini-embedding-2"
+    gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = Field(default=768, ge=128, le=3072)
     gemini_embedding_batch_size: int = Field(default=32, ge=1, le=100)
     gemini_embedding_use_task_type: bool = True
     gemini_request_timeout_seconds: int = Field(default=60, ge=5, le=600)
     gemini_max_retries: int = Field(default=2, ge=0, le=5)
+    gemini_fallback_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_thinking_level: ThinkingLevel = "LOW"
     enable_llm_reranker: bool = False
     gemini_reranker_model: str = "gemini-4-hydrogen"
     gemini_reranker_thinking_level: ThinkingLevel = "LOW"
@@ -108,6 +110,7 @@ class Settings(BaseSettings):
         "gemini_reasoning_thinking_level",
         "gemini_vision_thinking_level",
         "gemini_verifier_thinking_level",
+        "gemini_fallback_thinking_level",
         "gemini_reranker_thinking_level",
         "gemini_eval_judge_thinking_level",
         mode="before",

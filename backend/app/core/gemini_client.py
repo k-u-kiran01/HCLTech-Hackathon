@@ -195,35 +195,69 @@ class GeminiClient:
             else (settings.gemini_vision_thinking_level if has_images else settings.gemini_reasoning_thinking_level)
         )
 
-        config_kwargs: dict[str, Any] = {}
-        if level:
-            config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=level)
-        if temperature is not None:  # default: model default (recommended for thinking models)
-            config_kwargs["temperature"] = temperature
-        if system_instruction:
-            config_kwargs["system_instruction"] = system_instruction
-        if schema is not None:
-            config_kwargs["response_mime_type"] = "application/json"
-            config_kwargs["response_schema"] = schema
-        config = types.GenerateContentConfig(**config_kwargs)
-
         contents: list[Any] = [self._image_part(img) for img in (images or [])]
         contents.append(prompt)
 
+        def _make_config(thinking: str):
+            ck: dict[str, Any] = {}
+            if thinking:
+                ck["thinking_config"] = types.ThinkingConfig(thinking_level=thinking)
+            if temperature is not None:  # default: model default (recommended for thinking models)
+                ck["temperature"] = temperature
+            if system_instruction:
+                ck["system_instruction"] = system_instruction
+            if schema is not None:
+                ck["response_mime_type"] = "application/json"
+                ck["response_schema"] = schema
+            return types.GenerateContentConfig(**ck)
+
+        config = _make_config(level)
         last_err: Optional[Exception] = None
+        retryable_failure = False
         for attempt in range(settings.gemini_max_retries + 1):
             try:
                 response = client.models.generate_content(model=target_model, contents=contents, config=config)
                 return response, self._usage(response)
             except errors.APIError as exc:
                 last_err = exc
-                if getattr(exc, "code", None) not in _RETRYABLE_STATUS:
+                code = getattr(exc, "code", None)
+                if code not in _RETRYABLE_STATUS:
+                    retryable_failure = False
                     break  # 400/401/403/404: retrying cannot help
+                retryable_failure = True
+                # Daily quota exhaustion cannot be resolved by short sleeps; fail over immediately.
+                if code == 429 and ("PerDay" in str(exc) or "requests per day" in str(exc).lower()):
+                    logger.warning("Gemini daily quota exhausted for %s; skipping retries for failover.", target_model)
+                    break
             except Exception as exc:  # network / timeout
                 last_err = exc
-            logger.warning("Gemini generate_content attempt %s failed: %s", attempt + 1, last_err)
+                retryable_failure = True
+            logger.warning("Gemini generate_content attempt %s failed (%s): %s", attempt + 1, target_model, last_err)
             if attempt < settings.gemini_max_retries:
                 time.sleep(2.0 * (attempt + 1))
+
+        # Optional Gemini-only failover if primary model hits transient 503/504/429 demand spikes
+        fb_model = (settings.gemini_fallback_model or "").strip()
+        if retryable_failure and fb_model and fb_model != target_model:
+            logger.warning(
+                "Primary Gemini model %s failed with retryable error; failing over to %s (%s)",
+                target_model,
+                fb_model,
+                settings.gemini_fallback_thinking_level or "default",
+            )
+            fb_config = _make_config(settings.gemini_fallback_thinking_level)
+            for fb_attempt in range(2):
+                try:
+                    response = client.models.generate_content(model=fb_model, contents=contents, config=fb_config)
+                    return response, self._usage(response)
+                except Exception as fb_exc:  # noqa: BLE001
+                    logger.warning(
+                        "Fallback Gemini model %s attempt %s failed: %s", fb_model, fb_attempt + 1, fb_exc
+                    )
+                    last_err = fb_exc
+                    if fb_attempt == 0:
+                        time.sleep(2.0)
+
         raise GeminiCallError(f"Gemini generate_content failed ({target_model}): {last_err}") from last_err
 
     @staticmethod
@@ -282,11 +316,17 @@ class GeminiClient:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), step):
             batch = [(t[:EMBED_MAX_CHARS] if t and t.strip() else " ") for t in texts[start : start + step]]
+            # Wrap each text as its own Content object so multimodal embedding models
+            # (e.g. gemini-embedding-2) produce one vector per item rather than collapsing
+            # a plain list[str] into a single multi-part Content (1xdim).
+            batch_contents = [
+                types.Content(parts=[types.Part.from_text(text=t)]) for t in batch
+            ]
             last_err: Optional[Exception] = None
             for attempt in range(settings.gemini_max_retries + 1):
                 try:
                     response = client.models.embed_content(
-                        model=settings.gemini_embedding_model, contents=batch, config=config
+                        model=settings.gemini_embedding_model, contents=batch_contents, config=config
                     )
                     got = [list(e.values) for e in response.embeddings]
                     if len(got) != len(batch) or any(len(v) != dim for v in got):
